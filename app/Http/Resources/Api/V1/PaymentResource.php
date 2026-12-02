@@ -18,6 +18,10 @@ class PaymentResource extends JsonResource
             'id' => $this->id,
             'package_id' => $this->package_id,
             'package_name' => $this->package_name,
+            'organization' => $this->whenLoaded('organization', fn (): array => [
+                'id' => $this->organization->id,
+                'name' => $this->organization->name,
+            ]),
             'amount_minor' => $this->amount_minor,
             'currency' => $this->currency,
             'credits' => $this->credits,

@@ -100,11 +100,11 @@ class OrganizationController extends Controller
 
     public function summary(Request $request, Organization $organization): JsonResponse
     {
-        $organization->load([
-            'agents' => fn (Builder $query) => $query->latest()->limit(10),
-            'wallet.transactions' => fn (Builder $query) => $query->latest()->limit(10),
-        ])->loadCount('agents');
+        $organization->load(['agents' => fn (Builder $query) => $query->latest()->limit(10)])->loadCount('agents');
         $canViewWallet = in_array(strtolower(str_replace(' ', '_', (string) $request->user()?->role)), ['super_admin', 'finance'], true);
+        if ($canViewWallet) {
+            $organization->load(['wallet.transactions' => fn (Builder $query) => $query->latest()->limit(10)]);
+        }
 
         return response()->json([
             'data' => [
