@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureStaffRole;
 use App\Http\Middleware\EnsureSuperAdminTwoFactor;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'staff.role' => EnsureStaffRole::class,
             'staff.two-factor' => EnsureSuperAdminTwoFactor::class,
+            'account.active' => EnsureActiveAccount::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

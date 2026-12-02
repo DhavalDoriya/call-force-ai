@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Organization;
+use App\Models\OrganizationInvitation;
+use App\Models\OrganizationUser;
 use App\Models\PaymentGatewaySetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,5 +56,40 @@ class AuditLogTest extends TestCase
             'two_factor_secret' => 'secret',
         ]);
         $this->actingAs($admin)->getJson('/api/v1/admin/audit-logs')->assertOk();
+    }
+
+    public function test_invitation_and_membership_access_changes_are_audited_without_token_hashes(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $organization = Organization::factory()->create();
+        $member = User::factory()->create(['account_type' => 'organization']);
+        $this->actingAs($admin);
+
+        $invitation = OrganizationInvitation::query()->create([
+            'organization_id' => $organization->id,
+            'invited_by' => $admin->id,
+            'email' => 'member@example.test',
+            'role' => 'admin',
+            'token_hash' => hash('sha256', 'never-log-this-token'),
+            'expires_at' => now()->addHours(72),
+        ]);
+        $membership = OrganizationUser::query()->create([
+            'organization_id' => $organization->id,
+            'user_id' => $member->id,
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+        $membership->update(['status' => 'inactive']);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'organizationinvitation.created',
+            'entity_id' => $invitation->id,
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'organizationuser.updated',
+            'entity_id' => $membership->id,
+        ]);
+        $this->assertStringNotContainsString('never-log-this-token', DB::table('audit_logs')
+            ->where('entity_id', $invitation->id)->value('new_values'));
     }
 }

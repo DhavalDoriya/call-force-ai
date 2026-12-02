@@ -6,6 +6,8 @@ use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\Campaign;
 use App\Models\Organization;
+use App\Models\OrganizationInvitation;
+use App\Models\OrganizationUser;
 use App\Models\Package;
 use App\Models\PaymentGatewaySetting;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +22,8 @@ class AuditEventObserver
         Package::class => ['code', 'name', 'description', 'price_minor', 'currency', 'credits', 'validity_days', 'status', 'sort_order'],
         PaymentGatewaySetting::class => ['provider', 'environment', 'publishable_key', 'key_last_four', 'is_active'],
         Campaign::class => ['organization_id', 'agent_id', 'name', 'status', 'contact_count'],
+        OrganizationInvitation::class => ['organization_id', 'invited_by', 'email', 'role', 'expires_at', 'accepted_at', 'revoked_at'],
+        OrganizationUser::class => ['organization_id', 'user_id', 'role', 'status'],
     ];
 
     public function created(Model $model): void

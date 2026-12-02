@@ -98,6 +98,7 @@ function OverviewPage({ user }: SectionProps) {
     }, [user]);
     const cards = summary ? [
         ['Active organizations', summary.organizations.active], ['Inactive organizations', summary.organizations.inactive],
+        ...(summary.organizations.suspended > 0 ? [['Suspended organizations', summary.organizations.suspended]] : []),
         ['Active agents', summary.active_agents], ['Calls this month', summary.calls_this_month],
         ...(summary.finance_this_month ? [['Revenue this month', money(summary.finance_this_month.revenue_minor)], ['Cost this month', money(summary.finance_this_month.cost_minor)], ['Profit this month', money(summary.finance_this_month.profit_minor)]] : []),
     ] : [];

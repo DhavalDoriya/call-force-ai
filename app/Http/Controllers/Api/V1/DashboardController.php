@@ -21,7 +21,8 @@ class DashboardController extends Controller
         $summary = [
             'organizations' => [
                 'active' => Organization::query()->where('status', 'active')->count(),
-                'inactive' => Organization::query()->whereIn('status', ['inactive', 'suspended'])->count(),
+                'inactive' => Organization::query()->where('status', 'inactive')->count(),
+                'suspended' => Organization::query()->where('status', 'suspended')->count(),
             ],
             'active_agents' => Agent::query()->where('status', 'active')->count(),
             'calls_this_month' => Call::query()->whereBetween('started_at', [$startOfMonthUtc, $endOfTodayUtc])->count(),

@@ -101,6 +101,100 @@ final class CampaignExecutionService
         });
     }
 
+    public function recoverExpiredCallSlots(): int
+    {
+        $slotIds = DB::table('organization_call_slots')
+            ->whereNotNull('call_id')
+            ->whereNotNull('lease_expires_at')
+            ->where('lease_expires_at', '<=', now())
+            ->orderBy('id')
+            ->pluck('id');
+        $recovered = 0;
+
+        foreach ($slotIds as $slotId) {
+            $didRecover = DB::transaction(function () use ($slotId): bool {
+                $slotSnapshot = DB::table('organization_call_slots')->where('id', $slotId)->first();
+                if ($slotSnapshot === null || $slotSnapshot->call_id === null) {
+                    return false;
+                }
+
+                $call = Call::query()->whereKey($slotSnapshot->call_id)->lockForUpdate()->first();
+                $contact = $call === null || $call->campaign_contact_id === null
+                    ? null
+                    : CampaignContact::query()->whereKey($call->campaign_contact_id)->lockForUpdate()->first();
+                $campaign = $call === null || $call->campaign_id === null
+                    ? null
+                    : Campaign::query()->whereKey($call->campaign_id)->lockForUpdate()->first();
+                $slot = DB::table('organization_call_slots')->where('id', $slotId)->lockForUpdate()->first();
+
+                if ($slot === null || $slot->call_id !== $slotSnapshot->call_id
+                    || $slot->lease_expires_at === null || $slot->lease_expires_at > now()) {
+                    return false;
+                }
+
+                if ($call !== null && in_array($call->status, ['dialing', 'in_progress'], true)) {
+                    $failureReason = 'The campaign call worker lease expired.';
+                    $call->update([
+                        'status' => 'failed',
+                        'ended_at' => now(),
+                        'failure_reason' => $failureReason,
+                    ]);
+                    CallLedgerEntry::query()->firstOrCreate(
+                        ['call_id' => $call->id],
+                        [
+                            'organization_id' => $call->organization_id,
+                            'agent_id' => $call->agent_id,
+                            'currency' => Organization::query()->whereKey($call->organization_id)->value('currency') ?? 'INR',
+                            'revenue_minor' => 0,
+                            'cost_minor' => 0,
+                            'profit_minor' => 0,
+                            'credits_charged' => 0,
+                            'revenue_rate_minor' => $call->revenue_rate_minor,
+                            'cost_per_minute_minor' => $call->cost_per_minute_minor,
+                        ],
+                    );
+
+                    if ($contact !== null) {
+                        $contact->update([
+                            'status' => 'failed',
+                            'last_failure_reason' => $failureReason,
+                            'completed_at' => now(),
+                        ]);
+                    }
+
+                    if ($campaign !== null && ! in_array($campaign->status, ['completed', 'stopped', 'failed'], true)) {
+                        CampaignContact::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->update([
+                            'status' => 'failed',
+                            'last_failure_reason' => 'Campaign call worker lease expired.',
+                            'completed_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                        $campaign->update(['status' => 'failed']);
+                    }
+                }
+
+                DB::table('organization_call_slots')->where('id', $slotId)->update([
+                    'call_id' => null,
+                    'acquired_at' => null,
+                    'lease_expires_at' => null,
+                    'updated_at' => now(),
+                ]);
+
+                if ($campaign !== null && in_array($campaign->status, ['completed', 'stopped', 'failed'], true)) {
+                    $this->releaseCampaignResources($campaign);
+                }
+
+                return true;
+            });
+
+            if ($didRecover) {
+                $recovered++;
+            }
+        }
+
+        return $recovered;
+    }
+
     /**
      * @return array{call_id: ?string, busy: bool}
      */

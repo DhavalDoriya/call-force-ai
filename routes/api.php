@@ -36,16 +36,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-            Route::get('/me', [AuthController::class, 'me'])->name('me');
+            Route::get('/me', [AuthController::class, 'me'])->middleware('account.active')->name('me');
         });
     });
 
     Route::middleware(['auth:sanctum', 'staff.role:super_admin,finance,support', 'staff.two-factor'])
         ->prefix('admin')->name('admin.')
         ->group(function (): void {
-            Route::get('/payments/export', [PaymentController::class, 'adminExport'])->name('payments.export');
+            Route::get('/payments/export', [PaymentController::class, 'adminExport'])->middleware('throttle:10,1')->name('payments.export');
             Route::get('/payments', [PaymentController::class, 'adminIndex'])->name('payments.index');
-            Route::get('/organizations/export', [OrganizationController::class, 'export'])->name('organizations.export');
+            Route::get('/organizations/export', [OrganizationController::class, 'export'])->middleware('throttle:10,1')->name('organizations.export');
             Route::post('/organizations/bulk-actions', [OrganizationController::class, 'bulkAction'])
                 ->middleware('staff.role:super_admin,support')->name('organizations.bulk-actions');
             Route::get('/organizations/{organization}/summary', [OrganizationController::class, 'summary'])->name('organizations.summary');
@@ -91,7 +91,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::get('/campaigns/{campaign}/contacts', [CampaignController::class, 'contacts'])
                 ->middleware('staff.role:super_admin,support')->name('campaigns.contacts');
             Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.report');
+                ->middleware(['staff.role:super_admin,support', 'throttle:10,1'])->name('campaigns.report');
             Route::post('/campaigns/{campaign}/start', [CampaignController::class, 'start'])
                 ->middleware('staff.role:super_admin,support')->name('campaigns.start');
             Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])
@@ -109,7 +109,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::get('/finance/organizations', [FinanceController::class, 'organizations'])
                 ->middleware('staff.role:super_admin,finance')->name('finance.organizations');
             Route::get('/finance/export', [FinanceController::class, 'export'])
-                ->middleware('staff.role:super_admin,finance')->name('finance.export');
+                ->middleware(['staff.role:super_admin,finance', 'throttle:10,1'])->name('finance.export');
 
             Route::get('/packages', [PackageController::class, 'index'])->name('packages.index');
             Route::get('/packages/{package}', [PackageController::class, 'show'])->name('packages.show');
@@ -128,7 +128,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('staff.role:super_admin')->name('audit-logs.index');
         });
 
-    Route::middleware('auth:sanctum')->prefix('organization')->name('organization.')->group(function (): void {
+    Route::middleware(['auth:sanctum', 'account.active'])->prefix('organization')->name('organization.')->group(function (): void {
         Route::get('/packages', [PackageController::class, 'available'])->name('packages');
         Route::get('/agents', [OrganizationAgentController::class, 'index'])->name('agents.index');
         Route::get('/phone-numbers', [OrganizationPhoneNumberController::class, 'index'])->name('phone-numbers.index');
@@ -142,14 +142,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
         Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
         Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
-        Route::post('/campaigns/{campaign}/contacts/import', [CampaignController::class, 'import'])->name('campaigns.import');
+        Route::post('/campaigns/{campaign}/contacts/import', [CampaignController::class, 'import'])
+            ->middleware('throttle:5,1')->name('campaigns.import');
         Route::post('/campaigns/{campaign}/start', [CampaignController::class, 'start'])->name('campaigns.start');
         Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
         Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
         Route::post('/campaigns/{campaign}/stop', [CampaignController::class, 'stop'])->name('campaigns.stop');
         Route::get('/campaigns/{campaign}/progress', [CampaignController::class, 'progress'])->name('campaigns.progress');
         Route::get('/campaigns/{campaign}/contacts', [CampaignController::class, 'contacts'])->name('campaigns.contacts');
-        Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])->name('campaigns.report');
+        Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])
+            ->middleware('throttle:10,1')->name('campaigns.report');
     });
 
     Route::middleware(['auth:sanctum', 'staff.role:super_admin'])

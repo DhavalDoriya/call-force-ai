@@ -51,6 +51,18 @@ class FinanceApiTest extends TestCase
             ->assertJsonMissingPath('data.finance_this_month');
     }
 
+    public function test_dashboard_distinguishes_inactive_from_suspended_organizations(): void
+    {
+        Organization::factory()->create(['status' => 'inactive']);
+        Organization::factory()->create(['status' => 'suspended']);
+
+        $this->actingAs(User::factory()->create(['role' => 'support']))
+            ->getJson('/api/v1/admin/dashboard/summary')
+            ->assertOk()
+            ->assertJsonPath('data.organizations.inactive', 1)
+            ->assertJsonPath('data.organizations.suspended', 1);
+    }
+
     private function createLedgerEntry(Organization $organization, Agent $agent, int $revenue, int $cost): void
     {
         $call = Call::query()->create([

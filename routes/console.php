@@ -12,3 +12,7 @@ Schedule::command('finance:email-monthly')
     ->monthlyOn(1, '08:00')
     ->timezone((string) config('app.timezone'))
     ->withoutOverlapping();
+
+Schedule::command('campaigns:recover-expired-call-slots')
+    ->everyMinute()
+    ->withoutOverlapping();

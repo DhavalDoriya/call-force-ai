@@ -47,7 +47,7 @@ class OrganizationInvitationController extends Controller
 
             OrganizationInvitation::query()->where('organization_id', $organization->id)
                 ->whereRaw('LOWER(email) = ?', [$email])->whereNull('accepted_at')->whereNull('revoked_at')
-                ->update(['revoked_at' => now(), 'updated_at' => now()]);
+                ->get()->each(fn (OrganizationInvitation $existingInvitation) => $existingInvitation->update(['revoked_at' => now()]));
 
             return OrganizationInvitation::query()->create([
                 'organization_id' => $organization->id,

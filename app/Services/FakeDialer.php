@@ -2,15 +2,29 @@
 
 namespace App\Services;
 
+use Closure;
+
 final class FakeDialer
 {
     /**
      * @param  array<int, DialerOutcome>  $fixedOutcomes
      */
-    public function __construct(private array $fixedOutcomes = []) {}
+    public function __construct(
+        private array $fixedOutcomes = [],
+        private int $delayMilliseconds = 0,
+        private ?Closure $beforeOutcome = null,
+    ) {}
 
     public function dial(): DialerOutcome
     {
+        if ($this->delayMilliseconds > 0) {
+            usleep($this->delayMilliseconds * 1000);
+        }
+
+        if ($this->beforeOutcome !== null) {
+            ($this->beforeOutcome)();
+        }
+
         if ($this->fixedOutcomes !== []) {
             return array_shift($this->fixedOutcomes);
         }

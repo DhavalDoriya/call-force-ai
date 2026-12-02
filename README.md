@@ -18,6 +18,7 @@ A Laravel API and React/TypeScript operations console for a fictional AI calling
 6. Install and build the React app: `npm ci && npm run build`.
 7. Start Laravel: `php artisan serve`.
 8. In another terminal, run campaign and email jobs: `php artisan queue:work`.
+9. In a separate terminal, run scheduled maintenance and monthly reports: `php artisan schedule:work`.
 
 Open `http://127.0.0.1:8000`. For Stripe Checkout testing, put Stripe **test-mode** keys in your local `.env`, then forward events with `stripe listen --forward-to http://127.0.0.1:8000/api/v1/webhooks/stripe` and copy the printed signing secret to `STRIPE_WEBHOOK_SECRET`. Never commit real keys.
 
@@ -30,7 +31,7 @@ Demo passwords are `password` for every local seeded account:
 | Support | `support@example.test` |
 | Organization Owner | `organization.owner@example.test` |
 
-These accounts and passwords are development-only. Run `php artisan test` for the automated suite. Tests use an in-memory SQLite database; run `vendor/bin/phpunit -c phpunit.mysql.xml` with MySQL available to verify database concurrency constraints.
+These accounts and passwords are development-only. Run `php artisan test` for the automated suite. Tests use an in-memory SQLite database; start MySQL with `docker compose up -d mysql`, then run `vendor/bin/phpunit -c phpunit.mysql.xml` to verify concurrent webhook credits, campaign starts, call-slot limits, and uniqueness constraints against MySQL 8.
 
 ## Decisions
 

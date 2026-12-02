@@ -2,7 +2,7 @@ import { api } from './api';
 import type { ApiResponse, PaginatedResponse } from '../types';
 
 export type DashboardSummary = {
-    organizations: { active: number; inactive: number };
+    organizations: { active: number; inactive: number; suspended: number };
     active_agents: number;
     calls_this_month: number;
     finance_this_month?: { revenue_minor: number; cost_minor: number; profit_minor: number };
