@@ -22,7 +22,7 @@ class ImportCampaignContactsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file' => ['required', 'file', 'max:10240', 'mimes:csv,txt,xlsx', 'extensions:csv,txt,xlsx'],
+            'file' => ['required', 'file', 'max:'.(int) ceil((int) config('campaigns.max_import_bytes', 10485760) / 1024), 'mimes:csv,txt,xlsx', 'extensions:csv,txt,xlsx'],
         ];
     }
 }

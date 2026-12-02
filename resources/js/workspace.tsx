@@ -1,11 +1,11 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import type { Agent, Organization, Package, PaginatedResponse, Payment } from './types';
 import type { Campaign, DashboardSummary, FinanceCall } from './lib/console';
-import { workspaceApi, type CampaignContact, type CampaignDetail, type CampaignProgress, type FinanceOrganization, type FinanceSeriesPoint, type GatewaySettings, type OrganizationInvitation, type OrganizationMember, type OrganizationSummary, type Wallet, type WalletTransaction } from './lib/workspace';
+import { workspaceApi, type AuditLogEntry, type CampaignContact, type CampaignDetail, type CampaignProgress, type FinanceOrganization, type FinanceSeriesPoint, type GatewaySettings, type OrganizationInvitation, type OrganizationMember, type OrganizationSummary, type Wallet, type WalletTransaction } from './lib/workspace';
 import type { User } from './types/api';
 
-type Section = 'Overview' | 'Organizations' | 'Agents' | 'Packages' | 'Payments' | 'Gateway' | 'Finance' | 'Campaigns' | 'Wallet';
-type SectionProps = { user: User; notify: (message: string, error?: boolean) => void };
+type Section = 'Overview' | 'Organizations' | 'Agents' | 'Packages' | 'Payments' | 'Gateway' | 'Finance' | 'Campaigns' | 'Wallet' | 'Audit log';
+type SectionProps = { user: User; notify: (message: string, error?: boolean) => void; organizationId?: string };
 const inputClass = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 const buttonClass = 'rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50';
 const secondaryButton = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50';
@@ -15,11 +15,12 @@ export function Workspace({ user, onSignOut }: { user: User; onSignOut: () => vo
         ? ['Wallet', 'Campaigns', 'Payments']
         : [
             'Overview', 'Organizations', 'Agents',
-            ...(user.role === 'super_admin' ? ['Packages' as const, 'Gateway' as const] : []),
+            ...(user.role === 'super_admin' ? ['Packages' as const, 'Gateway' as const, 'Audit log' as const] : []),
             ...(user.role === 'super_admin' || user.role === 'finance' ? ['Payments' as const, 'Finance' as const] : []),
             ...(user.role === 'super_admin' || user.role === 'support' ? ['Campaigns' as const] : []),
         ];
     const [section, setSection] = useState<Section>(sections[0]);
+    const [organizationId, setOrganizationId] = useState(user.organizations?.[0]?.id ?? '');
     const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(() => {
         if (window.location.pathname === '/checkout/success') return { text: 'Checkout completed. Wallet credits appear after Stripe confirms the payment.', error: false };
         if (window.location.pathname === '/checkout/cancel') return { text: 'Checkout was cancelled. No credits were charged.', error: false };
@@ -31,9 +32,9 @@ export function Workspace({ user, onSignOut }: { user: User; onSignOut: () => vo
         if (!sections.includes(section)) setSection(sections[0]);
     }, [user.role, user.account_type]);
 
-    const props = { user, notify };
+    const props = { user, notify, organizationId };
     return <main className="min-h-screen bg-slate-50 text-slate-900">
-        <div className="border-b border-slate-200 bg-white px-5 py-4"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-indigo-600">Call Force AI</p><h1 className="text-xl font-semibold">{user.account_type === 'staff' ? 'Operations console' : 'Organization workspace'}</h1></div><div className="flex items-center gap-4"><p className="text-sm text-slate-600">{user.name} · {user.role.replaceAll('_', ' ')}</p><button className={secondaryButton} onClick={onSignOut} type="button">Sign out</button></div></div></div>
+        <div className="border-b border-slate-200 bg-white px-5 py-4"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-indigo-600">Call Force AI</p><h1 className="text-xl font-semibold">{user.account_type === 'staff' ? 'Operations console' : 'Organization workspace'}</h1></div><div className="flex flex-wrap items-center gap-4">{user.account_type === 'organization' && (user.organizations?.length ?? 0) > 1 && <label className="text-sm">Organization<select aria-label="Current organization" className={`${inputClass} mt-1`} onChange={(event) => setOrganizationId(event.target.value)} value={organizationId}>{user.organizations?.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>}<p className="text-sm text-slate-600">{user.name} · {user.role.replaceAll('_', ' ')}</p><button className={secondaryButton} onClick={onSignOut} type="button">Sign out</button></div></div></div>
         <div className="mx-auto grid max-w-7xl gap-5 px-5 py-6 md:grid-cols-[190px_1fr]">
             <nav aria-label="Main navigation" className="flex gap-2 overflow-x-auto md:flex-col">{sections.map((item) => <button aria-current={section === item ? 'page' : undefined} className={`rounded-lg px-3 py-2 text-left text-sm font-medium ${section === item ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'}`} key={item} onClick={() => setSection(item)} type="button">{item}</button>)}</nav>
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -47,6 +48,7 @@ export function Workspace({ user, onSignOut }: { user: User; onSignOut: () => vo
                 {section === 'Finance' && <FinancePage {...props} />}
                 {section === 'Campaigns' && <CampaignsPage {...props} />}
                 {section === 'Wallet' && <WalletPage {...props} />}
+                {section === 'Audit log' && <AuditLogPage />}
             </section>
         </div>
     </main>;
@@ -169,9 +171,9 @@ function PackagesPage({ notify }: SectionProps) {
     return <><Heading title="Packages & purchases" detail="Manage credit offers and review purchase history."/><ErrorText error={error}/><form className="grid gap-2 rounded-xl bg-slate-50 p-4 sm:grid-cols-4" onSubmit={(e) => void save(e)}><h3 className="font-semibold sm:col-span-4">{editing ? 'Edit package' : 'Create package'}</h3>{[['code','Code'],['name','Name'],['price_minor','Price (minor units)'],['currency','Currency'],['credits','Credits'],['validity_days','Validity (days)'],['sort_order','Sort order']].map(([key,label]) => <label className="text-sm" key={key}>{label}<input className={`${inputClass} mt-1`} onChange={(e) => setForm({ ...form, [key]: e.target.value })} required={!['validity_days'].includes(key)} value={form[key]}/></label>)}<label className="text-sm">Status<select className={`${inputClass} mt-1`} onChange={(e) => setForm({ ...form, status: e.target.value })} value={form.status}><option>active</option><option>inactive</option></select></label><label className="text-sm sm:col-span-3">Description<input className={`${inputClass} mt-1`} onChange={(e) => setForm({ ...form, description: e.target.value })} value={form.description}/></label><div className="flex items-end gap-2"><button className={buttonClass} disabled={busy}>Save package</button>{editing && <button className={secondaryButton} onClick={() => setEditing(undefined)} type="button">Cancel</button>}</div></form><h3 className="mt-6 font-semibold">Packages</h3><DataTable busy={busy} empty={!packages.length} headings={['Name','Price','Credits','Status','Actions']}><>{packages.map((item) => <tr key={item.id}><td className="p-3">{item.name} <span className="text-slate-500">({item.code})</span></td><td className="p-3">{money(item.price_minor,item.currency)}</td><td className="p-3">{item.credits}</td><td className="p-3">{item.status}</td><td className="p-3"><button className={secondaryButton} onClick={() => { setEditing(item.id); setForm({ ...form, code: item.code, name: item.name, description: item.description ?? '', price_minor: String(item.price_minor), currency: item.currency, credits: String(item.credits), validity_days: String(item.validity_days ?? ''), status: item.status, sort_order: String(item.sort_order) }); }}>Edit</button> <button className={secondaryButton} onClick={() => { if (confirm(`Delete ${item.name}?`)) void workspaceApi.deletePackage(item.id).then(() => load()).catch((e) => setError(message(e))); }}>Delete</button></td></tr>)}</></DataTable><h3 className="mt-6 font-semibold">Purchase history</h3><DataTable busy={busy} empty={!payments.length} headings={['Package','Amount','Credits','Status','Date']}><>{payments.map((payment) => <tr key={payment.id}><td className="p-3">{payment.package_name}</td><td className="p-3">{money(payment.amount_minor,payment.currency)}</td><td className="p-3">{payment.credits}</td><td className="p-3">{payment.status}</td><td className="p-3">{new Date(payment.created_at).toLocaleDateString()}</td></tr>)}</></DataTable><Pager page={paymentPage} lastPage={paymentLastPage} setPage={(next) => void load(next)}/></>;
 }
 
-function PaymentsPage({ user }: SectionProps) {
+function PaymentsPage({ user, organizationId }: SectionProps) {
     const admin = user.account_type === 'staff'; const [payments, setPayments] = useState<Payment[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [page,setPage]=useState(1); const [lastPage,setLastPage]=useState(1);
-    const load = useCallback(async (pageNumber=page) => { setBusy(true); try { const result = await workspaceApi.payments(admin,pageNumber); setPayments(result.data); setPage(result.meta?.current_page??pageNumber); setLastPage(result.meta?.last_page??1); } catch (e) { setError(message(e)); } finally { setBusy(false); } }, [admin,page]); useEffect(() => { void load(); }, [load]);
+    const load = useCallback(async (pageNumber=page) => { setBusy(true); try { const result = await workspaceApi.payments(admin,pageNumber,organizationId); setPayments(result.data); setPage(result.meta?.current_page??pageNumber); setLastPage(result.meta?.last_page??1); } catch (e) { setError(message(e)); } finally { setBusy(false); } }, [admin,page,organizationId]); useEffect(() => { void load(); }, [load]);
     return <><Heading title="Payment history" detail={admin ? 'Recent organization purchases.' : 'Your purchases and checkout status.'} action={admin && <button className={secondaryButton} onClick={() => void workspaceApi.exportPayments().catch((e) => setError(message(e)))} type="button">Export CSV</button>}/><ErrorText error={error}/><DataTable busy={busy} empty={!payments.length} headings={['Package','Amount','Credits','Provider','Status','Paid at']}><>{payments.map((payment) => <tr key={payment.id}><td className="p-3">{payment.package_name}</td><td className="p-3">{money(payment.amount_minor,payment.currency)}</td><td className="p-3">{payment.credits}</td><td className="p-3">{payment.provider}</td><td className="p-3">{payment.status}</td><td className="p-3">{payment.paid_at ? new Date(payment.paid_at).toLocaleString() : '—'}</td></tr>)}</></DataTable><Pager page={page} lastPage={lastPage} setPage={(next)=>void load(next)}/></>;
 }
 
@@ -235,10 +237,57 @@ function FinancePage(_props: SectionProps) {
     </>;
 }
 
-function CampaignsPage({ user, notify }: SectionProps) {
+function AuditLogPage() {
+    const [entries, setEntries] = useState<AuditLogEntry[]>([]);
+    const [action, setAction] = useState('');
+    const [entityType, setEntityType] = useState('');
+    const [from, setFrom] = useState('');
+    const [to, setTo] = useState('');
+    const [page, setPage] = useState(1);
+    const [lastPage, setLastPage] = useState(1);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const load = useCallback(async (pageNumber = 1) => {
+        setBusy(true);
+        setError('');
+        try {
+            const result = await workspaceApi.auditLogs({ action, entity_type: entityType, from, to, page: pageNumber, per_page: 20 });
+            setEntries(result.data);
+            setPage(result.meta.current_page);
+            setLastPage(result.meta.last_page);
+        } catch (reason) {
+            setError(message(reason));
+        } finally {
+            setBusy(false);
+        }
+    }, [action, entityType, from, to]);
+    useEffect(() => { void load(); }, [load]);
+
+    return <><Heading title="Audit log" detail="Review administrative changes and the fields that changed." />
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <input aria-label="Audit action filter" className={inputClass} onChange={(event) => setAction(event.target.value)} placeholder="Action (for example agent.updated)" value={action} />
+            <input aria-label="Audit entity filter" className={inputClass} onChange={(event) => setEntityType(event.target.value)} placeholder="Entity type" value={entityType} />
+            <input aria-label="Audit from date" className={inputClass} onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
+            <input aria-label="Audit to date" className={inputClass} onChange={(event) => setTo(event.target.value)} type="date" value={to} />
+        </div>
+        <ErrorText error={error} />
+        <DataTable busy={busy} empty={!entries.length} headings={['Date', 'Action', 'Record', 'User', 'Changes']}>
+            <>{entries.map((entry) => <tr key={entry.id}>
+                <td className="p-3">{new Date(entry.created_at).toLocaleString()}</td>
+                <td className="p-3">{entry.action}</td>
+                <td className="p-3">{entry.entity_type.split('\\').at(-1)}<span className="block text-xs text-slate-500">{entry.entity_id ?? '—'}</span></td>
+                <td className="p-3">{entry.user?.name ?? 'System'}</td>
+                <td className="p-3"><details><summary className="cursor-pointer">View</summary><pre className="mt-2 max-w-md overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-xs">{JSON.stringify({ old: entry.old_values, new: entry.new_values }, null, 2)}</pre></details></td>
+            </tr>)}</>
+        </DataTable>
+        <Pager page={page} lastPage={lastPage} setPage={(pageNumber) => void load(pageNumber)} />
+    </>;
+}
+
+function CampaignsPage({ user, notify, organizationId }: SectionProps) {
     const admin = user.account_type === 'staff';
     const canManageOrganizationCampaigns = user.account_type === 'organization'
-        && user.organizations?.[0]?.role !== 'member'
+        && user.organizations?.find((organization) => organization.id === organizationId)?.role !== 'member'
         && user.role !== 'organization_member';
     const [status, setStatus] = useState('');
     const [search, setSearch] = useState('');
@@ -258,7 +307,7 @@ function CampaignsPage({ user, notify }: SectionProps) {
     const load = useCallback(async (pageNo = 1) => {
         setBusy(true);
         try {
-            const response = await workspaceApi.campaigns(admin, { status, search, page: pageNo, per_page: 15 });
+            const response = await workspaceApi.campaigns(admin, { status, search, page: pageNo, per_page: 15, organization_id: admin ? undefined : organizationId });
             setCampaigns(response.data);
             setPage(response.meta?.current_page ?? pageNo);
             setLastPage(response.meta?.last_page ?? 1);
@@ -267,14 +316,14 @@ function CampaignsPage({ user, notify }: SectionProps) {
         } finally {
             setBusy(false);
         }
-    }, [admin, status, search]);
+    }, [admin, status, search, organizationId]);
     useEffect(() => { void load(); }, [load]);
     useEffect(() => {
         if (admin) return;
-        void Promise.all([workspaceApi.organizationAgents(), workspaceApi.phoneNumbers()])
+        void Promise.all([workspaceApi.organizationAgents(organizationId), workspaceApi.phoneNumbers(organizationId)])
             .then(([agentRows, phoneRows]) => { setAgents(agentRows.data); setPhones(phoneRows.data); })
             .catch((reason) => setError(message(reason)));
-    }, [admin]);
+    }, [admin, organizationId]);
 
     const open = async (item: Campaign) => {
         setBusy(true);
@@ -319,7 +368,7 @@ function CampaignsPage({ user, notify }: SectionProps) {
         event.preventDefault();
         setBusy(true);
         try {
-            const response = await workspaceApi.saveCampaign(form);
+            const response = await workspaceApi.saveCampaign({ ...form, organization_id: organizationId });
             setCreate(false);
             notify('Campaign created. Import a contact file before starting it.');
             await load();
@@ -369,10 +418,10 @@ function CampaignsPage({ user, notify }: SectionProps) {
     </>;
 }
 
-function WalletPage({ notify }: SectionProps) {
+function WalletPage({ notify, organizationId }: SectionProps) {
     const [wallet,setWallet]=useState<Wallet|null>(null); const [transactions,setTransactions]=useState<WalletTransaction[]>([]); const [packages,setPackages]=useState<Package[]>([]); const [payments,setPayments]=useState<Payment[]>([]); const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const [transactionPage,setTransactionPage]=useState(1); const [transactionLastPage,setTransactionLastPage]=useState(1);
-    const load=useCallback(async(page=transactionPage)=>{setBusy(true);try{const [w,t,p,h]=await Promise.all([workspaceApi.wallet(),workspaceApi.walletTransactions(page),workspaceApi.packages(),workspaceApi.payments()]);setWallet(w.data);setTransactions(t.data);setTransactionPage(t.meta?.current_page??page);setTransactionLastPage(t.meta?.last_page??1);setPackages(p.data);setPayments(h.data);}catch(e){setError(message(e));}finally{setBusy(false);}},[transactionPage]);useEffect(()=>{void load();},[load]);
-    const checkout=async(item:Package)=>{setBusy(true);try{const idempotencyKey=crypto.randomUUID();const result=await workspaceApi.checkout(item.id,idempotencyKey);notify('Checkout session created. Redirecting to Stripe test checkout.');window.location.assign(result.data.checkout_url);}catch(e){setError(message(e));setBusy(false);}};
+    const load=useCallback(async(page=transactionPage)=>{setBusy(true);try{const [w,t,p,h]=await Promise.all([workspaceApi.wallet(organizationId),workspaceApi.walletTransactions(page,organizationId),workspaceApi.packages(),workspaceApi.payments(false,1,organizationId)]);setWallet(w.data);setTransactions(t.data);setTransactionPage(t.meta?.current_page??page);setTransactionLastPage(t.meta?.last_page??1);setPackages(p.data);setPayments(h.data);}catch(e){setError(message(e));}finally{setBusy(false);}},[transactionPage,organizationId]);useEffect(()=>{void load();},[load]);
+    const checkout=async(item:Package)=>{setBusy(true);try{const idempotencyKey=crypto.randomUUID();const result=await workspaceApi.checkout(item.id,idempotencyKey,organizationId);notify('Checkout session created. Redirecting to Stripe test checkout.');window.location.assign(result.data.checkout_url);}catch(e){setError(message(e));setBusy(false);}};
     return <><Heading title="Wallet & packages" detail="Buy credits and review organization balances."/><ErrorText error={error}/><div className="mb-5 grid gap-3 sm:grid-cols-3">{[['Available credits',wallet?.balance_credits??'—'],['Purchased',wallet?.credits_purchased??'—'],['Used',wallet?.credits_used??'—']].map(([label,value])=><article className="rounded-xl border p-4" key={label}><p className="text-sm text-slate-500">{label}</p><strong className="mt-1 block text-2xl">{value}</strong></article>)}</div><h3 className="mb-2 font-semibold">Available packages</h3><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{packages.map(item=><article className="rounded-xl border p-4" key={item.id}><h4 className="font-semibold">{item.name}</h4><p className="text-sm text-slate-500">{item.description}</p><p className="my-2 text-lg font-semibold">{money(item.price_minor,item.currency)} · {item.credits} credits</p><button className={buttonClass} disabled={busy} onClick={()=>void checkout(item)}>Buy package</button></article>)}</div><h3 className="mb-2 mt-6 font-semibold">Wallet transactions</h3><DataTable busy={busy} empty={!transactions.length} headings={['Type','Credit change','Balance after','Date']}><>{transactions.map(tx=><tr key={tx.id}><td className="p-3">{tx.type}</td><td className="p-3">{tx.credits_delta}</td><td className="p-3">{tx.balance_after}</td><td className="p-3">{new Date(tx.created_at).toLocaleString()}</td></tr>)}</></DataTable><Pager page={transactionPage} lastPage={transactionLastPage} setPage={(next)=>void load(next)}/><h3 className="mb-2 mt-6 font-semibold">Payment history</h3><DataTable busy={busy} empty={!payments.length} headings={['Package','Amount','Status','Date']}><>{payments.map(p=><tr key={p.id}><td className="p-3">{p.package_name}</td><td className="p-3">{money(p.amount_minor,p.currency)}</td><td className="p-3">{p.status}</td><td className="p-3">{new Date(p.created_at).toLocaleDateString()}</td></tr>)}</></DataTable></>;
 }
 

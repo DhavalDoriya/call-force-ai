@@ -21,6 +21,14 @@ class UserResource extends JsonResource
             'account_type' => $this->account_type,
             'status' => $this->status,
             'role' => $this->role,
+            'organizations' => $this->account_type === 'organization'
+                ? $this->organizations()->wherePivot('status', 'active')->orderBy('organizations.name')->get(['organizations.id', 'organizations.name'])
+                    ->map(static fn ($organization): array => [
+                        'id' => $organization->id,
+                        'name' => $organization->name,
+                        'role' => $organization->pivot->role,
+                    ])->values()
+                : [],
         ];
     }
 }

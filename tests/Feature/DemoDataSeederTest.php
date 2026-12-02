@@ -22,7 +22,7 @@ class DemoDataSeederTest extends TestCase
         $this->assertSame(20_000, DB::table('call_ledger_entries')->count());
         $this->assertSame(10, DB::table('campaigns')->count());
         $this->assertSame(1_000, DB::table('campaign_contacts')->count());
-        $this->assertSame(100, DB::table('audit_logs')->count());
+        $this->assertSame(100, DB::table('audit_logs')->where('action', 'like', 'demo.%')->count());
         $this->assertGreaterThanOrEqual(1_000, DB::table('wallet_transactions')->count());
         $this->assertGreaterThan(0, DB::table('call_ledger_entries')->where('profit_minor', '>', 0)->count());
         $this->assertGreaterThan(0, DB::table('call_ledger_entries')->where('profit_minor', '<', 0)->count());
@@ -36,6 +36,6 @@ class DemoDataSeederTest extends TestCase
         $this->assertSame(20_000, DB::table('call_ledger_entries')->count());
         $this->assertSame(10, DB::table('campaigns')->count());
         $this->assertSame(1_000, DB::table('campaign_contacts')->count());
-        $this->assertSame(100, DB::table('audit_logs')->count());
+        $this->assertSame(100, DB::table('audit_logs')->where('action', 'like', 'demo.%')->count());
     }
 }

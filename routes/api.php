@@ -1,14 +1,22 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AgentController;
+use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CampaignController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\InvitationAcceptanceController;
+use App\Http\Controllers\Api\V1\OrganizationAgentController;
 use App\Http\Controllers\Api\V1\OrganizationController;
+use App\Http\Controllers\Api\V1\OrganizationInvitationController;
+use App\Http\Controllers\Api\V1\OrganizationPhoneNumberController;
+use App\Http\Controllers\Api\V1\OrganizationUserController;
 use App\Http\Controllers\Api\V1\PackageController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\PaymentGatewaySettingController;
+use App\Http\Controllers\Api\V1\TwoFactorController;
+use App\Http\Controllers\Api\V1\WalletController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok']));
@@ -21,6 +29,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('/login', [AuthController::class, 'login'])
             ->middleware('throttle:5,1')
             ->name('login');
+        Route::post('/two-factor/verify', [TwoFactorController::class, 'verifyLogin'])
+            ->middleware('throttle:5,1')->name('two-factor.verify');
+        Route::post('/invitations/accept', [InvitationAcceptanceController::class, 'store'])
+            ->middleware('throttle:10,1')->name('invitations.accept');
 
         Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
@@ -28,9 +40,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         });
     });
 
-    Route::middleware(['auth:sanctum', 'staff.role:super_admin,finance,support'])
+    Route::middleware(['auth:sanctum', 'staff.role:super_admin,finance,support', 'staff.two-factor'])
         ->prefix('admin')->name('admin.')
         ->group(function (): void {
+            Route::get('/payments/export', [PaymentController::class, 'adminExport'])->name('payments.export');
+            Route::get('/payments', [PaymentController::class, 'adminIndex'])->name('payments.index');
             Route::get('/organizations/export', [OrganizationController::class, 'export'])->name('organizations.export');
             Route::post('/organizations/bulk-actions', [OrganizationController::class, 'bulkAction'])
                 ->middleware('staff.role:super_admin,support')->name('organizations.bulk-actions');
@@ -48,6 +62,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('staff.role:super_admin,support')->name('organizations.update');
             Route::delete('/organizations/{organization}', [OrganizationController::class, 'destroy'])
                 ->middleware('staff.role:super_admin,support')->name('organizations.destroy');
+
+            Route::get('/organizations/{organization}/users', [OrganizationUserController::class, 'index'])
+                ->middleware('staff.role:super_admin,support')->name('organizations.users.index');
+            Route::post('/organizations/{organization}/users', [OrganizationInvitationController::class, 'store'])
+                ->middleware('staff.role:super_admin')->name('organizations.users.store');
+            Route::delete('/organizations/{organization}/users/{user}', [OrganizationUserController::class, 'destroy'])
+                ->middleware('staff.role:super_admin')->name('organizations.users.destroy');
+            Route::post('/organizations/{organization}/invitations/{invitation}/reissue', [OrganizationInvitationController::class, 'reissue'])
+                ->middleware('staff.role:super_admin')->name('organizations.invitations.reissue');
+            Route::delete('/organizations/{organization}/invitations/{invitation}', [OrganizationInvitationController::class, 'destroy'])
+                ->middleware('staff.role:super_admin')->name('organizations.invitations.destroy');
 
             Route::get('/agents', [AgentController::class, 'index'])->name('agents.index');
             Route::post('/agents', [AgentController::class, 'store'])->middleware('staff.role:super_admin,support')->name('agents.store');
@@ -99,10 +124,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('staff.role:super_admin')->name('payment-gateway.show');
             Route::patch('/payment-gateway', [PaymentGatewaySettingController::class, 'update'])
                 ->middleware('staff.role:super_admin')->name('payment-gateway.update');
+            Route::get('/audit-logs', [AuditLogController::class, 'index'])
+                ->middleware('staff.role:super_admin')->name('audit-logs.index');
         });
 
     Route::middleware('auth:sanctum')->prefix('organization')->name('organization.')->group(function (): void {
         Route::get('/packages', [PackageController::class, 'available'])->name('packages');
+        Route::get('/agents', [OrganizationAgentController::class, 'index'])->name('agents.index');
+        Route::get('/phone-numbers', [OrganizationPhoneNumberController::class, 'index'])->name('phone-numbers.index');
+        Route::get('/wallet', [WalletController::class, 'show'])->name('wallet.show');
+        Route::get('/wallet/transactions', [WalletController::class, 'transactions'])->name('wallet.transactions');
         Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('/checkout-sessions', [PaymentController::class, 'checkout'])
             ->middleware('throttle:10,1')->name('checkout-sessions.store');
@@ -120,4 +151,14 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('/campaigns/{campaign}/contacts', [CampaignController::class, 'contacts'])->name('campaigns.contacts');
         Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])->name('campaigns.report');
     });
+
+    Route::middleware(['auth:sanctum', 'staff.role:super_admin'])
+        ->prefix('admin/two-factor')->name('admin.two-factor.')
+        ->group(function (): void {
+            Route::get('/', [TwoFactorController::class, 'show'])->name('show');
+            Route::post('/setup', [TwoFactorController::class, 'setup'])->name('setup');
+            Route::post('/confirm', [TwoFactorController::class, 'confirm'])->name('confirm');
+            Route::post('/disable', [TwoFactorController::class, 'disable'])->name('disable');
+        });
+
 });

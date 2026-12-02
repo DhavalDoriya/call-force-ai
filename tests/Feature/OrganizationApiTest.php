@@ -60,4 +60,27 @@ class OrganizationApiTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString("'=HYPERLINK", $response->streamedContent());
     }
+
+    public function test_organization_export_applies_the_list_filters(): void
+    {
+        $support = User::factory()->create(['role' => 'support']);
+        Organization::factory()->create([
+            'name' => 'Enabled Company',
+            'status' => 'active',
+            'sms_enabled' => true,
+            'created_at' => '2026-11-15 10:00:00',
+        ]);
+        Organization::factory()->create([
+            'name' => 'Disabled Company',
+            'status' => 'inactive',
+            'sms_enabled' => false,
+            'created_at' => '2026-11-15 10:00:00',
+        ]);
+
+        $response = $this->actingAs($support)->get('/api/v1/admin/organizations/export?status=active&sms_enabled=1&created_from=2026-11-01&created_to=2026-11-30');
+
+        $response->assertOk();
+        $this->assertStringContainsString('Enabled Company', $response->streamedContent());
+        $this->assertStringNotContainsString('Disabled Company', $response->streamedContent());
+    }
 }

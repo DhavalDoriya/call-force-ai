@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -18,12 +19,22 @@ class AuthController extends Controller
         $credentials = $request->validated();
         $user = User::query()->where('email', $credentials['email'])->first();
 
-        if ($user === null || $user->status !== 'active' || ! Auth::guard('web')->attempt($credentials)) {
+        if ($user === null || $user->status !== 'active' || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
         }
 
+        if ($user->account_type === 'staff' && $user->role === 'super_admin' && $user->two_factor_confirmed_at !== null) {
+            $request->session()->put([
+                'auth.pending_two_factor_user_id' => $user->id,
+                'auth.pending_two_factor_at' => now()->timestamp,
+            ]);
+
+            return response()->json(['data' => ['two_factor_required' => true]]);
+        }
+
+        Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
         return response()->json(['data' => new UserResource($request->user())]);

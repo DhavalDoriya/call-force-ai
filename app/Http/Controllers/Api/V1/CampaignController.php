@@ -75,7 +75,8 @@ class CampaignController extends Controller
     public function store(StoreCampaignRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $organization = $this->organizationForUser($request, $data['organization_id'], true);
+        $organizationId = $data['organization_id'] ?? $this->defaultManageableOrganizationId($request);
+        $organization = $this->organizationForUser($request, $organizationId, true);
         $agent = Agent::query()->whereKey($data['agent_id'])
             ->where('organization_id', $organization->id)
             ->where('status', 'active')
@@ -367,6 +368,23 @@ class CampaignController extends Controller
         });
 
         return $query->first();
+    }
+
+    private function defaultManageableOrganizationId(Request $request): string
+    {
+        $organizationIds = Organization::query()->whereHas('users', fn (Builder $builder) => $builder
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'active')
+            ->whereIn('role', ['owner', 'admin']))
+            ->orderBy('name')->pluck('organizations.id');
+
+        if ($organizationIds->count() !== 1) {
+            throw ValidationException::withMessages([
+                'organization_id' => ['Choose one organization where you have admin access.'],
+            ]);
+        }
+
+        return (string) $organizationIds->first();
     }
 
     /**

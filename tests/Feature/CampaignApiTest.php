@@ -3,12 +3,18 @@
 namespace Tests\Feature;
 
 use App\Models\Agent;
+use App\Models\Call;
+use App\Models\CallLedgerEntry;
 use App\Models\Campaign;
 use App\Models\Organization;
 use App\Models\OrganizationPhoneNumber;
 use App\Models\OrganizationUser;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Models\WalletTransaction;
+use App\Services\CampaignExecutionService;
+use App\Services\DialerOutcome;
+use App\Services\FakeDialer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +60,30 @@ class CampaignApiTest extends TestCase
         $this->assertSame(1, DB::table('active_campaign_numbers')->where('campaign_id', $campaign->id)->count());
     }
 
+    public function test_pause_resume_and_stop_follow_campaign_transitions_and_release_resources(): void
+    {
+        [$user, $organization, $campaign] = $this->campaignFixture();
+        $campaign->contacts()->create(['organization_id' => $organization->id, 'phone_e164' => '+14155552671']);
+        Wallet::query()->create(['organization_id' => $organization->id, 'balance_credits' => 10]);
+        Queue::fake();
+        $this->actingAs($user)->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/start')->assertOk();
+
+        $this->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/pause')
+            ->assertOk()->assertJsonPath('data.status', 'paused');
+        $this->assertDatabaseHas('agent_campaign_locks', ['campaign_id' => $campaign->id]);
+        $this->assertDatabaseHas('active_campaign_numbers', ['campaign_id' => $campaign->id]);
+
+        $this->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/resume')
+            ->assertOk()->assertJsonPath('data.status', 'running');
+        $this->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/stop')
+            ->assertOk()->assertJsonPath('data.status', 'stopped');
+        $this->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/stop')->assertOk();
+
+        $this->assertDatabaseHas('campaign_contacts', ['campaign_id' => $campaign->id, 'status' => 'cancelled']);
+        $this->assertDatabaseMissing('agent_campaign_locks', ['campaign_id' => $campaign->id]);
+        $this->assertDatabaseMissing('active_campaign_numbers', ['campaign_id' => $campaign->id]);
+    }
+
     public function test_campaigns_are_not_visible_to_members_of_another_organization(): void
     {
         [$user, , $campaign] = $this->campaignFixture();
@@ -68,6 +98,72 @@ class CampaignApiTest extends TestCase
 
         $this->actingAs($otherUser)->getJson('/api/v1/organization/campaigns/'.$campaign->id)->assertNotFound();
         $this->actingAs($user)->getJson('/api/v1/organization/campaigns/'.$campaign->id)->assertOk();
+    }
+
+    public function test_fake_dialer_bills_answered_attempt_once_and_completes_campaign(): void
+    {
+        [$user, $organization, $campaign] = $this->campaignFixture();
+        $contact = $campaign->contacts()->create(['organization_id' => $organization->id, 'phone_e164' => '+14155552671']);
+        $wallet = Wallet::query()->create(['organization_id' => $organization->id, 'balance_credits' => 5]);
+        Queue::fake();
+        $this->actingAs($user)->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/start')->assertOk();
+
+        $execution = new CampaignExecutionService(new FakeDialer([new DialerOutcome('ended', 75)]));
+        $execution->process($contact->id, 1);
+        $execution->process($contact->id, 1);
+
+        $call = Call::query()->where('campaign_contact_id', $contact->id)->firstOrFail();
+        $this->assertSame('ended', $call->status);
+        $this->assertDatabaseHas('call_ledger_entries', ['call_id' => $call->id, 'revenue_minor' => 1000, 'cost_minor' => 500]);
+        $this->assertSame(1, CallLedgerEntry::query()->where('call_id', $call->id)->count());
+        $this->assertSame(4, $wallet->fresh()->balance_credits);
+        $this->assertSame(1, WalletTransaction::query()->where('call_id', $call->id)->count());
+        $this->assertDatabaseHas('campaigns', ['id' => $campaign->id, 'status' => 'completed']);
+    }
+
+    public function test_campaign_worker_retries_only_unanswered_contacts_within_attempt_limit(): void
+    {
+        [$user, $organization, $campaign] = $this->campaignFixture();
+        $contact = $campaign->contacts()->create(['organization_id' => $organization->id, 'phone_e164' => '+14155552671']);
+        Wallet::query()->create(['organization_id' => $organization->id, 'balance_credits' => 5]);
+        Queue::fake();
+        $this->actingAs($user)->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/start')->assertOk();
+
+        $execution = new CampaignExecutionService(new FakeDialer([
+            new DialerOutcome('unanswered', 0),
+            new DialerOutcome('ended', 30),
+        ]));
+        $execution->process($contact->id, 1);
+        $this->assertDatabaseHas('campaign_contacts', ['id' => $contact->id, 'status' => 'pending', 'attempts' => 1]);
+        $execution->process($contact->id, 2);
+
+        $this->assertSame(2, Call::query()->where('campaign_contact_id', $contact->id)->count());
+        $this->assertDatabaseHas('campaign_contacts', ['id' => $contact->id, 'status' => 'ended', 'attempts' => 2]);
+        $this->assertDatabaseHas('call_ledger_entries', ['revenue_minor' => 0, 'credits_charged' => 0]);
+    }
+
+    public function test_insufficient_credits_pause_campaign_without_negative_balance(): void
+    {
+        [$user, $organization, $campaign] = $this->campaignFixture();
+        $firstContact = $campaign->contacts()->create(['organization_id' => $organization->id, 'phone_e164' => '+14155552671']);
+        $secondContact = $campaign->contacts()->create(['organization_id' => $organization->id, 'phone_e164' => '+14155552672']);
+        $wallet = Wallet::query()->create(['organization_id' => $organization->id, 'balance_credits' => 1]);
+        Queue::fake();
+        $this->actingAs($user)->postJson('/api/v1/organization/campaigns/'.$campaign->id.'/start')->assertOk();
+
+        $execution = new CampaignExecutionService(new FakeDialer([
+            new DialerOutcome('ended', 30),
+            new DialerOutcome('ended', 30),
+        ]));
+        $execution->process($firstContact->id, 1);
+        $execution->process($secondContact->id, 1);
+
+        $this->assertSame(0, $wallet->fresh()->balance_credits);
+        $this->assertDatabaseHas('campaigns', ['id' => $campaign->id, 'status' => 'paused']);
+        $failedCall = Call::query()->where('campaign_contact_id', $secondContact->id)->firstOrFail();
+        $this->assertSame('failed', $failedCall->status);
+        $this->assertSame('Insufficient wallet credits.', $failedCall->failure_reason);
+        $this->assertDatabaseHas('call_ledger_entries', ['call_id' => $failedCall->id, 'revenue_minor' => 0, 'cost_minor' => 0]);
     }
 
     /** @return array{User, Organization, Campaign} */

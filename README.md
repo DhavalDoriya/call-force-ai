@@ -30,7 +30,7 @@ Demo passwords are `password` for every local seeded account:
 | Support | `support@example.test` |
 | Organization Owner | `organization.owner@example.test` |
 
-These accounts and passwords are development-only. Run `php artisan test` for the automated suite. Tests use an in-memory SQLite database; campaign concurrency must also be verified against MySQL 8.
+These accounts and passwords are development-only. Run `php artisan test` for the automated suite. Tests use an in-memory SQLite database; run `vendor/bin/phpunit -c phpunit.mysql.xml` with MySQL available to verify database concurrency constraints.
 
 ## Decisions
 

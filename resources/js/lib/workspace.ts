@@ -17,6 +17,7 @@ export type CampaignProgress = { total: number; by_status: Record<string, number
 export type CampaignImportResult = { accepted_count: number; rejected_count: number; rejected_rows: Array<{ row: number; phone: string | null; reason: string }> };
 export type OrganizationMember = { id: string; name: string; email: string; role: string; status: string; membership_status: string };
 export type OrganizationInvitation = { id: string; email: string; role: string; expires_at: string; created_at: string };
+export type AuditLogEntry = { id: string; action: string; entity_type: string; entity_id: string | null; old_values: Record<string, unknown> | null; new_values: Record<string, unknown> | null; ip_address: string | null; created_at: string; user: { id: string; name: string; email: string } | null };
 
 function query(filters: Filters): string {
     const params = new URLSearchParams();
@@ -43,16 +44,17 @@ export const workspaceApi = {
     deleteOrganization(id: string): Promise<ApiResponse<null>> { return api.delete(`/admin/organizations/${id}`); },
     bulkOrganizations(action: 'activate' | 'deactivate' | 'delete', ids: string[]): Promise<ApiResponse<Array<{ id: string; success: boolean; message?: string }>>> { return api.post('/admin/organizations/bulk-actions', { action, ids, ...(action === 'delete' ? { confirmed: true } : {}) }); },
     exportOrganizations(filters: Filters = {}): Promise<void> { return api.download(`/admin/organizations/export${query(filters)}`, 'organizations.csv'); },
+    auditLogs(filters: Filters = {}): Promise<PaginatedResponse<AuditLogEntry>> { return api.getPage(`/admin/audit-logs${query(filters)}`); },
     agents(filters: Filters = {}): Promise<PaginatedResponse<Agent>> { return api.getPage(`/admin/agents${query(filters)}`); },
-    organizationAgents(): Promise<PaginatedResponse<Agent>> { return api.getPage('/organization/agents'); },
+    organizationAgents(organizationId?: string): Promise<PaginatedResponse<Agent>> { return api.getPage(`/organization/agents${query({ organization_id: organizationId })}`); },
     saveAgent(input: Record<string, unknown>, id?: string): Promise<ApiResponse<Agent>> { return id ? api.patch(`/admin/agents/${id}`, input) : api.post('/admin/agents', input); },
     deleteAgent(id: string): Promise<ApiResponse<null>> { return api.delete(`/admin/agents/${id}`); },
     packages(admin = false): Promise<PaginatedResponse<Package>> { return api.getPage(admin ? '/admin/packages' : '/organization/packages'); },
     savePackage(input: Record<string, unknown>, id?: string): Promise<ApiResponse<Package>> { return id ? api.patch(`/admin/packages/${id}`, input) : api.post('/admin/packages', input); },
     deletePackage(id: string): Promise<ApiResponse<null>> { return api.delete(`/admin/packages/${id}`); },
-    payments(admin = false, page = 1): Promise<PaginatedResponse<Payment>> { return api.getPage(`${admin ? '/admin/payments' : '/organization/payments'}?page=${page}`); },
+    payments(admin = false, page = 1, organizationId?: string): Promise<PaginatedResponse<Payment>> { return api.getPage(`${admin ? '/admin/payments' : '/organization/payments'}${query({ page, organization_id: organizationId })}`); },
     exportPayments(): Promise<void> { return api.download('/admin/payments/export', 'payments.csv'); },
-    checkout(packageId: string, idempotencyKey: string): Promise<ApiResponse<{ payment: Payment; checkout_url: string }>> { return api.post('/organization/checkout-sessions', { package_id: packageId, idempotency_key: idempotencyKey }); },
+    checkout(packageId: string, idempotencyKey: string, organizationId?: string): Promise<ApiResponse<{ payment: Payment; checkout_url: string }>> { return api.post('/organization/checkout-sessions', { package_id: packageId, idempotency_key: idempotencyKey, organization_id: organizationId }); },
     gateway(): Promise<ApiResponse<GatewaySettings>> { return api.get('/admin/payment-gateway'); },
     saveGateway(input: Record<string, unknown>): Promise<ApiResponse<GatewaySettings>> { return api.patch('/admin/payment-gateway', input); },
     financeCalls(filters: Filters = {}): Promise<PaginatedResponse<FinanceCall>> { return api.getPage(`/admin/finance/calls${query(filters)}`); },
@@ -65,8 +67,8 @@ export const workspaceApi = {
     saveCampaign(input: Record<string, unknown>): Promise<ApiResponse<CampaignDetail>> { return api.post('/organization/campaigns', input); },
     campaignAction(id: string, action: 'start' | 'pause' | 'resume' | 'stop', admin = false): Promise<ApiResponse<unknown>> { return api.post(`${admin ? '/admin' : '/organization'}/campaigns/${id}/${action}`); },
     importContacts(id: string, file: File): Promise<ApiResponse<CampaignImportResult>> { const form = new FormData(); form.append('file', file); return api.upload(`/organization/campaigns/${id}/contacts/import`, form); },
-    phoneNumbers(): Promise<PaginatedResponse<PhoneNumber>> { return api.getPage('/organization/phone-numbers'); },
-    wallet(): Promise<ApiResponse<Wallet>> { return api.get('/organization/wallet'); },
-    walletTransactions(page = 1): Promise<PaginatedResponse<WalletTransaction>> { return api.getPage(`/organization/wallet/transactions?page=${page}`); },
+    phoneNumbers(organizationId?: string): Promise<PaginatedResponse<PhoneNumber>> { return api.getPage(`/organization/phone-numbers${query({ organization_id: organizationId })}`); },
+    wallet(organizationId?: string): Promise<ApiResponse<Wallet>> { return api.get(`/organization/wallet${query({ organization_id: organizationId })}`); },
+    walletTransactions(page = 1, organizationId?: string): Promise<PaginatedResponse<WalletTransaction>> { return api.getPage(`/organization/wallet/transactions${query({ page, organization_id: organizationId })}`); },
     async exportCampaign(id: string, admin = false): Promise<void> { await api.download(`${admin ? '/admin' : '/organization'}/campaigns/${id}/report`, `campaign-${id}.csv`); },
 };

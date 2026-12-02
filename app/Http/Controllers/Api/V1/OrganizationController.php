@@ -19,8 +19,26 @@ class OrganizationController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Organization::query()->withCount('agents');
-        $search = $request->string('search')->trim()->toString();
+        $filters = $request->validate([
+            'search' => ['sometimes', 'string', 'max:255'],
+            'status' => ['sometimes', 'in:active,inactive,suspended'],
+            'created_from' => ['sometimes', 'date'],
+            'created_to' => ['sometimes', 'date', 'after_or_equal:created_from'],
+            'sms_enabled' => ['sometimes', 'boolean'],
+            'call_transfer_enabled' => ['sometimes', 'boolean'],
+            'caller_memory_enabled' => ['sometimes', 'boolean'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+        $query = $this->filteredOrganizations($filters)->withCount('agents');
+
+        return OrganizationResource::collection($query->latest()->paginate($filters['per_page'] ?? 25));
+    }
+
+    /** @param array<string, mixed> $filters */
+    private function filteredOrganizations(array $filters): Builder
+    {
+        $query = Organization::query();
+        $search = trim((string) ($filters['search'] ?? ''));
 
         if ($search !== '') {
             $query->where(function (Builder $builder) use ($search): void {
@@ -30,25 +48,25 @@ class OrganizationController extends Controller
             });
         }
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status')->toString());
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
         }
 
-        if ($request->filled('created_from')) {
-            $query->whereDate('created_at', '>=', $request->date('created_from'));
+        if (isset($filters['created_from'])) {
+            $query->whereDate('created_at', '>=', $filters['created_from']);
         }
 
-        if ($request->filled('created_to')) {
-            $query->whereDate('created_at', '<=', $request->date('created_to'));
+        if (isset($filters['created_to'])) {
+            $query->whereDate('created_at', '<=', $filters['created_to']);
         }
 
         foreach (['sms_enabled', 'call_transfer_enabled', 'caller_memory_enabled'] as $filter) {
-            if ($request->has($filter)) {
-                $query->where($filter, filter_var($request->input($filter), FILTER_VALIDATE_BOOLEAN));
+            if (array_key_exists($filter, $filters)) {
+                $query->where($filter, $filters[$filter]);
             }
         }
 
-        return OrganizationResource::collection($query->latest()->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        return $query;
     }
 
     public function store(StoreOrganizationRequest $request): JsonResponse
@@ -163,17 +181,16 @@ class OrganizationController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $query = Organization::query()->orderBy('name');
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status')->toString());
-        }
-
-        if ($request->filled('search')) {
-            $search = $request->string('search')->toString();
-            $query->where(fn (Builder $builder) => $builder->where('name', 'like', "%{$search}%")
-                ->orWhere('code', 'like', "%{$search}%"));
-        }
+        $filters = $request->validate([
+            'search' => ['sometimes', 'string', 'max:255'],
+            'status' => ['sometimes', 'in:active,inactive,suspended'],
+            'created_from' => ['sometimes', 'date'],
+            'created_to' => ['sometimes', 'date', 'after_or_equal:created_from'],
+            'sms_enabled' => ['sometimes', 'boolean'],
+            'call_transfer_enabled' => ['sometimes', 'boolean'],
+            'caller_memory_enabled' => ['sometimes', 'boolean'],
+        ]);
+        $query = $this->filteredOrganizations($filters)->orderBy('name');
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'w');

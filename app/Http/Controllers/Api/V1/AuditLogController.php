@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class AuditLogController extends Controller
+{
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $filters = $request->validate([
+            'action' => ['sometimes', 'string', 'max:100'],
+            'entity_type' => ['sometimes', 'string', 'max:255'],
+            'entity_id' => ['sometimes', 'uuid'],
+            'user_id' => ['sometimes', 'uuid', 'exists:users,id'],
+            'from' => ['sometimes', 'date'],
+            'to' => ['sometimes', 'date', 'after_or_equal:from'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $query = AuditLog::query()->with('user:id,name,email');
+        foreach (['action', 'entity_type', 'entity_id', 'user_id'] as $field) {
+            if (isset($filters[$field])) {
+                $query->where($field, $filters[$field]);
+            }
+        }
+        if (isset($filters['from'])) {
+            $query->whereDate('created_at', '>=', $filters['from']);
+        }
+        if (isset($filters['to'])) {
+            $query->whereDate('created_at', '<=', $filters['to']);
+        }
+
+        return JsonResource::collection($query->latest()->paginate(min(max((int) ($filters['per_page'] ?? 25), 1), 100)));
+    }
+}

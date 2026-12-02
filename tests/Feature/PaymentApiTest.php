@@ -99,7 +99,11 @@ class PaymentApiTest extends TestCase
 
     public function test_super_admin_can_configure_provider_without_exposing_secrets(): void
     {
-        $admin = User::factory()->create(['role' => 'super_admin']);
+        $admin = User::factory()->create([
+            'role' => 'super_admin',
+            'two_factor_confirmed_at' => now(),
+            'two_factor_secret' => 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+        ]);
 
         $response = $this->actingAs($admin)->patchJson('/api/v1/admin/payment-gateway', [
             'provider' => 'stripe',

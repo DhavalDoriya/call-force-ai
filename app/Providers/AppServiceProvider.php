@@ -2,6 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Agent;
+use App\Models\Campaign;
+use App\Models\Organization;
+use App\Models\Package;
+use App\Models\PaymentGatewaySetting;
+use App\Observers\AuditEventObserver;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +25,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Organization::observe(AuditEventObserver::class);
+        Agent::observe(AuditEventObserver::class);
+        Package::observe(AuditEventObserver::class);
+        PaymentGatewaySetting::observe(AuditEventObserver::class);
+        Campaign::observe(AuditEventObserver::class);
     }
 }

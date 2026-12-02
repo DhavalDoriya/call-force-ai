@@ -24,7 +24,7 @@ class StoreCampaignRequest extends FormRequest
     {
         return [
             'organization_id' => [
-                'required',
+                'sometimes',
                 'uuid',
                 Rule::exists('organization_users', 'organization_id')
                     ->where('user_id', $this->user()?->id)
