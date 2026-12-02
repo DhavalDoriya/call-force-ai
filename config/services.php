@@ -1,5 +1,7 @@
 <?php
 
+use App\Payments\StripePaymentGateway;
+
 return [
 
     /*
@@ -32,6 +34,18 @@ return [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
+        ],
+    ],
+
+    'stripe' => [
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+    ],
+
+    'payments' => [
+        'default' => env('PAYMENT_PROVIDER', 'stripe'),
+        'drivers' => [
+            'stripe' => StripePaymentGateway::class,
         ],
     ],
 

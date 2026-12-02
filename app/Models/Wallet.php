@@ -16,6 +16,15 @@ class Wallet extends Model
 
     protected $fillable = ['organization_id', 'balance_credits', 'credits_purchased', 'credits_used'];
 
+    protected function casts(): array
+    {
+        return [
+            'balance_credits' => 'integer',
+            'credits_purchased' => 'integer',
+            'credits_used' => 'integer',
+        ];
+    }
+
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);

@@ -14,4 +14,14 @@ class Package extends Model
     use HasFactory, HasUuids, SoftDeletes;
 
     protected $fillable = ['code', 'name', 'description', 'price_minor', 'currency', 'credits', 'validity_days', 'status', 'sort_order'];
+
+    protected function casts(): array
+    {
+        return [
+            'price_minor' => 'integer',
+            'credits' => 'integer',
+            'validity_days' => 'integer',
+            'sort_order' => 'integer',
+        ];
+    }
 }

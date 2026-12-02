@@ -13,11 +13,16 @@ class Payment extends Model
     /** @use HasFactory<PaymentFactory> */
     use HasFactory, HasUuids;
 
-    protected $fillable = ['organization_id', 'package_id', 'provider', 'provider_session_id', 'provider_payment_id', 'status', 'package_name', 'amount_minor', 'currency', 'credits', 'paid_at', 'metadata'];
+    protected $fillable = ['organization_id', 'package_id', 'provider', 'provider_session_id', 'provider_payment_id', 'idempotency_key', 'status', 'package_name', 'amount_minor', 'currency', 'credits', 'paid_at', 'metadata'];
 
     protected function casts(): array
     {
-        return ['paid_at' => 'datetime', 'metadata' => 'array'];
+        return [
+            'amount_minor' => 'integer',
+            'credits' => 'integer',
+            'paid_at' => 'datetime',
+            'metadata' => 'array',
+        ];
     }
 
     public function organization(): BelongsTo
