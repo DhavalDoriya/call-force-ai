@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AgentController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CampaignController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FinanceController;
 use App\Http\Controllers\Api\V1\OrganizationController;
@@ -56,6 +57,25 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::delete('/agents/{agent}', [AgentController::class, 'destroy'])
                 ->middleware('staff.role:super_admin,support')->name('agents.destroy');
 
+            Route::get('/campaigns', [CampaignController::class, 'adminIndex'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.index');
+            Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.show');
+            Route::get('/campaigns/{campaign}/progress', [CampaignController::class, 'progress'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.progress');
+            Route::get('/campaigns/{campaign}/contacts', [CampaignController::class, 'contacts'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.contacts');
+            Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.report');
+            Route::post('/campaigns/{campaign}/start', [CampaignController::class, 'start'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.start');
+            Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.pause');
+            Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.resume');
+            Route::post('/campaigns/{campaign}/stop', [CampaignController::class, 'stop'])
+                ->middleware('staff.role:super_admin,support')->name('campaigns.stop');
+
             Route::get('/dashboard/summary', [DashboardController::class, 'summary'])->name('dashboard.summary');
             Route::get('/dashboard/finance-series', [DashboardController::class, 'financeSeries'])
                 ->middleware('staff.role:super_admin,finance')->name('dashboard.finance-series');
@@ -87,5 +107,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('/checkout-sessions', [PaymentController::class, 'checkout'])
             ->middleware('throttle:10,1')->name('checkout-sessions.store');
         Route::get('/payments/{payment}', [PaymentController::class, 'show'])->name('payments.show');
+
+        Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
+        Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
+        Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
+        Route::post('/campaigns/{campaign}/contacts/import', [CampaignController::class, 'import'])->name('campaigns.import');
+        Route::post('/campaigns/{campaign}/start', [CampaignController::class, 'start'])->name('campaigns.start');
+        Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
+        Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
+        Route::post('/campaigns/{campaign}/stop', [CampaignController::class, 'stop'])->name('campaigns.stop');
+        Route::get('/campaigns/{campaign}/progress', [CampaignController::class, 'progress'])->name('campaigns.progress');
+        Route::get('/campaigns/{campaign}/contacts', [CampaignController::class, 'contacts'])->name('campaigns.contacts');
+        Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])->name('campaigns.report');
     });
 });
