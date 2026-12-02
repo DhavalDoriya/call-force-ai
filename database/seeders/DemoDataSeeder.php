@@ -32,6 +32,7 @@ class DemoDataSeeder extends Seeder
         $this->seedPayments($organizations, $packages);
         $this->seedCalls($organizations, $agents);
         $this->seedCampaigns($organizations, $agents, $users['admin']);
+        $this->seedAuditLogs($users['admin'], $organizations);
 
         PaymentGatewaySetting::query()->firstOrCreate(['provider' => 'stripe'], [
             'environment' => 'test',
@@ -83,9 +84,9 @@ class DemoDataSeeder extends Seeder
                 'name' => sprintf('Demo Organization %02d', $index),
                 'email' => sprintf('contact%02d@example.test', $index),
                 'phone' => sprintf('+1415555%04d', $index),
-                'status' => match ($index % 10) {
+                'status' => $index === 1 ? 'active' : match ($index % 10) {
                     0 => 'suspended',
-                    1, 2 => 'inactive',
+                    2, 3 => 'inactive',
                     default => 'active',
                 },
                 'sms_enabled' => $index % 2 === 0,
@@ -103,6 +104,16 @@ class DemoDataSeeder extends Seeder
                 'direction' => 'outbound',
                 'status' => 'active',
                 'is_default' => true,
+                'verified_at' => now(),
+            ]);
+            OrganizationPhoneNumber::query()->firstOrCreate([
+                'organization_id' => $organization->id,
+                'phone_e164' => sprintf('+1415556%04d', $index),
+            ], [
+                'label' => 'Secondary demo outbound number',
+                'direction' => 'outbound',
+                'status' => 'active',
+                'is_default' => false,
                 'verified_at' => now(),
             ]);
             $organizations[] = $organization;
@@ -379,19 +390,21 @@ class DemoDataSeeder extends Seeder
      */
     private function seedCampaigns(array $organizations, array $agents, User $admin): void
     {
-        for ($index = 0; $index < 5; $index++) {
-            $organization = $organizations[$index];
+        $activeOrganizationIndexes = [0, 3, 4, 5, 6, 7, 8, 10, 13, 14];
+
+        foreach ($activeOrganizationIndexes as $campaignIndex => $organizationIndex) {
+            $organization = $organizations[$organizationIndex];
             $phoneNumber = OrganizationPhoneNumber::query()->where('organization_id', $organization->id)->firstOrFail();
-            $campaign = Campaign::query()->firstOrCreate(['name' => 'Demo Campaign '.($index + 1)], [
+            $campaign = Campaign::query()->firstOrCreate(['name' => 'Demo Campaign '.($campaignIndex + 1)], [
                 'organization_id' => $organization->id,
-                'agent_id' => $agents[$index * 4]->id,
+                'agent_id' => $agents[$organizationIndex * 4]->id,
                 'outbound_number_id' => $phoneNumber->id,
                 'created_by' => $admin->id,
                 'description' => 'Seeded campaign outcomes for the demo.',
                 'status' => 'completed',
                 'outbound_number_snapshot' => $phoneNumber->phone_e164,
                 'source_filename' => 'demo-contacts.csv',
-                'import_summary' => ['accepted' => 100, 'rejected' => 0],
+                'import_summary' => ['accepted_count' => 100, 'rejected_count' => 0, 'rejected_rows' => []],
                 'contact_count' => 100,
                 'max_attempts' => 3,
                 'retry_delay_seconds' => 60,
@@ -402,7 +415,7 @@ class DemoDataSeeder extends Seeder
             for ($contactNumber = 1; $contactNumber <= 100; $contactNumber++) {
                 CampaignContact::query()->firstOrCreate([
                     'campaign_id' => $campaign->id,
-                    'phone_e164' => sprintf('+1617555%04d', ($index * 100) + $contactNumber),
+                    'phone_e164' => sprintf('+1617555%04d', ($campaignIndex * 100) + $contactNumber),
                 ], [
                     'organization_id' => $organization->id,
                     'name' => sprintf('Demo Contact %03d', $contactNumber),
@@ -419,6 +432,40 @@ class DemoDataSeeder extends Seeder
                     'completed_at' => now()->subDays(2),
                 ]);
             }
+        }
+    }
+
+    /** @param array<int, Organization> $organizations */
+    private function seedAuditLogs(User $admin, array $organizations): void
+    {
+        $existing = (int) DB::table('audit_logs')->where('action', 'like', 'demo.%')->count();
+        $remaining = max(0, 100 - $existing);
+
+        if ($remaining === 0) {
+            return;
+        }
+
+        $logs = [];
+        for ($offset = 0; $offset < $remaining; $offset++) {
+            $index = $existing + $offset;
+            $organization = $organizations[$index % count($organizations)];
+            $logs[] = [
+                'id' => (string) Str::uuid(),
+                'user_id' => $admin->id,
+                'action' => 'demo.organization.viewed',
+                'entity_type' => Organization::class,
+                'entity_id' => $organization->id,
+                'old_values' => null,
+                'new_values' => json_encode(['organization_code' => $organization->code], JSON_THROW_ON_ERROR),
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'Call Force AI demo seeder',
+                'created_at' => now()->subDays($index % 30),
+                'updated_at' => now()->subDays($index % 30),
+            ];
+        }
+
+        foreach (array_chunk($logs, 100) as $chunk) {
+            DB::table('audit_logs')->insert($chunk);
         }
     }
 }

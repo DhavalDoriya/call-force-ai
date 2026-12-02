@@ -1,58 +1,63 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Call Force AI
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel API and React/TypeScript operations console for a fictional AI calling platform. Calls are simulated by a queued fake dialer; the application does not place real calls or process real customer data.
 
-## About Laravel
+## Requirements
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP 8.4 with `pdo_mysql`, Composer 2, Node.js 22+, npm, and Docker Compose.
+- Docker Compose provides MySQL 8. The app itself runs on the host.
+- Stripe CLI is optional and only needed to forward Stripe test webhooks locally.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Local setup
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+1. Copy `.env.example` to `.env`.
+2. Start MySQL: `docker compose up -d mysql`.
+3. Install PHP packages: `composer install`.
+4. Generate the Laravel key: `php artisan key:generate`.
+5. Create tables and demo accounts/data: `php artisan migrate --seed`.
+6. Install and build the React app: `npm ci && npm run build`.
+7. Start Laravel: `php artisan serve`.
+8. In another terminal, run campaign and email jobs: `php artisan queue:work`.
 
-## Learning Laravel
+Open `http://127.0.0.1:8000`. For Stripe Checkout testing, put Stripe **test-mode** keys in your local `.env`, then forward events with `stripe listen --forward-to http://127.0.0.1:8000/api/v1/webhooks/stripe` and copy the printed signing secret to `STRIPE_WEBHOOK_SECRET`. Never commit real keys.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Demo passwords are `password` for every local seeded account:
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Role | Email |
+| --- | --- |
+| Super Admin | `admin@example.test` |
+| Finance | `finance@example.test` |
+| Support | `support@example.test` |
+| Organization Owner | `organization.owner@example.test` |
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+These accounts and passwords are development-only. Run `php artisan test` for the automated suite. Tests use an in-memory SQLite database; campaign concurrency must also be verified against MySQL 8.
 
-## Agentic Development
+## Decisions
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+- Use UUID business identifiers and Laravel Eloquent, Form Requests, API Resources, and versioned routes.
+- Keep staff roles explicit and enforce them in Laravel middleware/policies; frontend navigation is not authorization.
+- Use Sanctum same-origin session authentication and CSRF protection; do not store bearer tokens in browser storage.
+- Store monetary amounts as integer minor units. A call ledger and wallet transaction preserve the financial history.
+- Keep payment provider integration behind an adapter. Stripe is configured in test mode; checkout/webhook effects are transactional and idempotent.
+- Use a database queue and fake dialer. Database-backed locks, reservations, and call slots enforce campaign concurrency.
+- Store only imported campaign contacts after parsing; never expose private file paths or full payment secrets.
+- MySQL 8 is the reviewer/concurrency database; SQLite is reserved for quick isolated tests.
+- Real calling, production payments, and real customer data are out of scope. TOTP uses an RFC 6238 implementation; monthly finance email targets active Finance accounts.
 
-```bash
-composer require laravel/boost --dev
+## Data flows
 
-php artisan boost:install
-```
+- **Checkout:** organization owner selects an active package → API stores a pending snapshot → Stripe Checkout returns a URL → signed webhook is checked → one wallet transaction and balance update commit atomically.
+- **Campaign:** owner selects an eligible agent/number and imports contacts → API reports valid/rejected rows → queued jobs claim contacts under database locks → fake outcomes produce call and ledger rows → progress and CSV report are available to authorized users.
+- **Finance:** call ledger entries are the reporting source → SQL filters/aggregates return paginated call rows and organization totals → CSV export uses the same filters.
+- **Administration:** API responses are role- and organization-scoped; high-impact staff changes are recorded in the audit log.
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+## Walkthrough outline (five minutes)
 
-## Contributing
+1. Sign in as Super Admin; show dashboard, chart, organizations and agent operations.
+2. Show package setup, gateway settings, and Super Admin TOTP enrollment/verification.
+3. Sign in as Finance and Support to demonstrate allowed views and denied operations.
+4. Sign in as the organization owner; inspect wallet, buy a test package, and show payment history.
+5. Import a mixed-validity campaign file, start/pause/resume/stop a campaign, and download its report.
+6. Show finance profit/loss filters, audit history, seeded scale, and the test result.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Before submission, confirm the GitHub repository is accessible to the reviewer and ensure the walkthrough contains no real credentials or customer data.
