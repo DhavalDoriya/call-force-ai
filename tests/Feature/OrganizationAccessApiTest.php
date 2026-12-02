@@ -150,6 +150,33 @@ class OrganizationAccessApiTest extends TestCase
         $this->getJson('/api/v1/organization/wallet?organization_id='.$otherOrganization->id)->assertNotFound();
     }
 
+    public function test_organization_member_can_read_payment_history_but_not_wallet_details(): void
+    {
+        [$admin, $organization] = $this->organizationFixture();
+        $member = User::factory()->create(['account_type' => 'organization', 'role' => 'organization_member']);
+        OrganizationUser::query()->create([
+            'organization_id' => $organization->id,
+            'user_id' => $member->id,
+            'role' => 'member',
+            'status' => 'active',
+        ]);
+        Wallet::query()->create(['organization_id' => $organization->id, 'balance_credits' => 25]);
+        Payment::query()->create([
+            'organization_id' => $organization->id,
+            'provider' => 'stripe',
+            'status' => 'paid',
+            'package_name' => 'Starter',
+            'amount_minor' => 10000,
+            'currency' => 'INR',
+            'credits' => 25,
+        ]);
+
+        $this->actingAs($member)->getJson('/api/v1/organization/wallet')->assertNotFound();
+        $this->getJson('/api/v1/organization/wallet/transactions')->assertNotFound();
+        $this->getJson('/api/v1/organization/payments')->assertOk()->assertJsonCount(1, 'data');
+        $this->actingAs($admin)->getJson('/api/v1/organization/wallet')->assertOk();
+    }
+
     public function test_finance_can_filter_and_export_staff_payments_but_support_cannot(): void
     {
         $finance = User::factory()->create(['account_type' => 'staff', 'role' => 'finance']);

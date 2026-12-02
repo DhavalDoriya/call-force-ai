@@ -32,6 +32,30 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->actingAs($admin->fresh())->getJson('/api/v1/admin/dashboard/summary')->assertOk();
     }
 
+    public function test_super_admin_can_skip_totp_setup_for_the_current_session(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $this->actingAs($admin)->withHeader('Origin', 'http://localhost')
+            ->postJson('/api/v1/admin/two-factor/setup')->assertOk();
+
+        $this->postJson('/api/v1/admin/two-factor/skip-setup')
+            ->assertOk()->assertJsonPath('data.setup_skipped', true);
+        $this->assertNull($admin->fresh()->two_factor_secret);
+
+        $this->getJson('/api/v1/admin/two-factor')->assertOk()
+            ->assertJsonPath('data.enabled', false)
+            ->assertJsonPath('data.setup_skipped', true);
+        $this->getJson('/api/v1/admin/dashboard/summary')->assertOk();
+
+        $this->postJson('/api/v1/auth/logout')->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $admin->email, 'password' => 'password'])
+            ->assertOk()->assertJsonPath('data.id', $admin->id);
+        $this->getJson('/api/v1/admin/two-factor')->assertOk()
+            ->assertJsonPath('data.setup_skipped', false);
+        $this->getJson('/api/v1/admin/dashboard/summary')->assertForbidden()
+            ->assertJsonPath('code', 'two_factor_setup_required');
+    }
+
     public function test_super_admin_login_requires_code_and_accepts_recovery_code_once(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);

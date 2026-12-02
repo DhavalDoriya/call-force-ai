@@ -24,15 +24,18 @@ class FinanceController extends Controller
                 'agents.name as agent_name',
                 'calls.status',
                 'ledger.currency',
-                'ledger.revenue_minor',
-                'ledger.cost_minor',
-                'ledger.profit_minor',
+            ])
+            ->selectRaw('ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0) as revenue_minor')
+            ->selectRaw('ledger.cost_minor + COALESCE(adjustments.cost_delta_minor, 0) as cost_minor')
+            ->selectRaw('ledger.profit_minor + COALESCE(adjustments.revenue_delta_minor, 0) - COALESCE(adjustments.cost_delta_minor, 0) as profit_minor')
+            ->addSelect([
                 'ledger.credits_charged',
                 'calls.created_at as occurred_at',
             ])
-            ->orderByDesc('calls.created_at');
+            ->orderBy($this->financeSortColumn($filters['sort_by'] ?? 'occurred_at'), $filters['sort_dir'] ?? 'desc')
+            ->orderBy('calls.id');
         $totals = $finance->totals($filters);
-        $perPage = min(max((int) ($filters['per_page'] ?? 25), 1), 100);
+        $perPage = min(max((int) ($filters['per_page'] ?? 10), 1), 100);
         $entries = $query->paginate($perPage);
 
         return FinanceCallResource::collection($entries)
@@ -43,17 +46,18 @@ class FinanceController extends Controller
     public function organizations(Request $request, CallFinanceService $finance): JsonResponse
     {
         $filters = $this->validatedFilters($request);
-        $perPage = min(max((int) ($filters['per_page'] ?? 25), 1), 100);
+        $perPage = min(max((int) ($filters['per_page'] ?? 10), 1), 100);
         $query = $finance->query($filters)
             ->select([
                 'organizations.id as organization_id',
                 'organizations.name as organization_name',
             ])
-            ->selectRaw('SUM(ledger.revenue_minor) as revenue_minor')
-            ->selectRaw('SUM(ledger.cost_minor) as cost_minor')
-            ->selectRaw('SUM(ledger.profit_minor) as profit_minor')
+            ->selectRaw('SUM(ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0)) as revenue_minor')
+            ->selectRaw('SUM(ledger.cost_minor + COALESCE(adjustments.cost_delta_minor, 0)) as cost_minor')
+            ->selectRaw('SUM(ledger.profit_minor + COALESCE(adjustments.revenue_delta_minor, 0) - COALESCE(adjustments.cost_delta_minor, 0)) as profit_minor')
             ->groupBy('organizations.id', 'organizations.name')
-            ->orderBy('organizations.name');
+            ->orderBy($this->organizationSortColumn($filters['sort_by'] ?? 'organization_name'), $filters['sort_dir'] ?? 'asc')
+            ->orderBy('organizations.id');
         $organizations = $query->paginate($perPage);
 
         $organizations->getCollection()->transform(function (object $organization): array {
@@ -91,12 +95,15 @@ class FinanceController extends Controller
                 'agents.name as agent_name',
                 'calls.status',
                 'ledger.currency',
-                'ledger.revenue_minor',
-                'ledger.cost_minor',
-                'ledger.profit_minor',
+            ])
+            ->selectRaw('ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0) as revenue_minor')
+            ->selectRaw('ledger.cost_minor + COALESCE(adjustments.cost_delta_minor, 0) as cost_minor')
+            ->selectRaw('ledger.profit_minor + COALESCE(adjustments.revenue_delta_minor, 0) - COALESCE(adjustments.cost_delta_minor, 0) as profit_minor')
+            ->addSelect([
                 'calls.created_at as occurred_at',
             ])
-            ->orderByDesc('calls.created_at');
+            ->orderBy($this->financeSortColumn($filters['sort_by'] ?? 'occurred_at'), $filters['sort_dir'] ?? 'desc')
+            ->orderBy('calls.id');
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'w');
@@ -133,7 +140,29 @@ class FinanceController extends Controller
             'to' => ['sometimes', 'date', 'after_or_equal:from'],
             'result' => ['sometimes', 'in:all,profit,loss'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:occurred_at,revenue_minor,cost_minor,profit_minor,organization_name'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
         ]);
+    }
+
+    private function financeSortColumn(string $sortBy): string
+    {
+        return match ($sortBy) {
+            'revenue_minor' => 'revenue_minor',
+            'cost_minor' => 'cost_minor',
+            'profit_minor' => 'profit_minor',
+            default => 'calls.created_at',
+        };
+    }
+
+    private function organizationSortColumn(string $sortBy): string
+    {
+        return match ($sortBy) {
+            'revenue_minor' => 'revenue_minor',
+            'cost_minor' => 'cost_minor',
+            'profit_minor' => 'profit_minor',
+            default => 'organizations.name',
+        };
     }
 
     private function spreadsheetSafe(string $value): string

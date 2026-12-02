@@ -17,6 +17,11 @@ class AgentController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        $filters = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:name,code,status,call_direction,call_type,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
         $query = Agent::query()->with('organization:id,name');
 
         foreach (['organization_id', 'status', 'call_direction', 'call_type'] as $filter) {
@@ -31,7 +36,10 @@ class AgentController extends Controller
                 ->orWhere('code', 'like', "%{$search}%"));
         }
 
-        return AgentResource::collection($query->latest()->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        return AgentResource::collection($query
+            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')
+            ->orderBy('id')
+            ->paginate($filters['per_page'] ?? 10));
     }
 
     public function store(StoreAgentRequest $request): JsonResponse

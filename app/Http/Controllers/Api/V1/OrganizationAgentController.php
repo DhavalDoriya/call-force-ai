@@ -25,6 +25,6 @@ class OrganizationAgentController extends Controller
             $query->where('organization_id', $request->string('organization_id')->toString());
         }
 
-        return AgentResource::collection($query->orderBy('name')->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        return AgentResource::collection($query->orderBy('name')->paginate(min(max($request->integer('per_page', 10), 1), 100)));
     }
 }

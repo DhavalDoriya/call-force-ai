@@ -28,10 +28,14 @@ class OrganizationController extends Controller
             'call_transfer_enabled' => ['sometimes', 'boolean'],
             'caller_memory_enabled' => ['sometimes', 'boolean'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:name,created_at,status,agents_count'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
         ]);
         $query = $this->filteredOrganizations($filters)->withCount('agents');
+        $sortBy = $filters['sort_by'] ?? 'created_at';
+        $sortDirection = $filters['sort_dir'] ?? 'desc';
 
-        return OrganizationResource::collection($query->latest()->paginate($filters['per_page'] ?? 25));
+        return OrganizationResource::collection($query->orderBy($sortBy, $sortDirection)->orderBy('id')->paginate($filters['per_page'] ?? 10));
     }
 
     /** @param array<string, mixed> $filters */

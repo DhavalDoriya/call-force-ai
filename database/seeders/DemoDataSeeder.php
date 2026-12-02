@@ -29,6 +29,7 @@ class DemoDataSeeder extends Seeder
         $packages = $this->seedPackages();
 
         $this->seedOrganizationOwner($users['owner'], $organizations[0]);
+        $this->seedOrganizationMember($users['member'], $organizations[0]);
         $this->seedPayments($organizations, $packages);
         $this->seedCalls($organizations, $agents);
         $this->seedCampaigns($organizations, $agents, $users['admin']);
@@ -42,11 +43,12 @@ class DemoDataSeeder extends Seeder
         $this->command?->info('Call Force AI demo data is ready.');
         $this->command?->line('Staff: admin@example.test, finance@example.test, support@example.test');
         $this->command?->line('Organization owner: organization.owner@example.test');
+        $this->command?->line('Organization member: organization.member@example.test');
         $this->command?->line('Password for each demo account: password');
     }
 
     /**
-     * @return array{admin: User, finance: User, support: User, owner: User}
+     * @return array{admin: User, finance: User, support: User, owner: User, member: User}
      */
     private function seedUsers(): array
     {
@@ -55,6 +57,7 @@ class DemoDataSeeder extends Seeder
             'finance' => ['Demo Finance', 'finance@example.test', 'staff', 'finance'],
             'support' => ['Demo Support', 'support@example.test', 'staff', 'support'],
             'owner' => ['Demo Organization Owner', 'organization.owner@example.test', 'organization', 'organization_admin'],
+            'member' => ['Demo Organization Member', 'organization.member@example.test', 'organization', 'organization_member'],
         ];
         $users = [];
 
@@ -191,6 +194,14 @@ class DemoDataSeeder extends Seeder
             'organization_id' => $organization->id,
             'user_id' => $owner->id,
         ], ['role' => 'admin', 'status' => 'active']);
+    }
+
+    private function seedOrganizationMember(User $member, Organization $organization): void
+    {
+        OrganizationUser::query()->firstOrCreate([
+            'organization_id' => $organization->id,
+            'user_id' => $member->id,
+        ], ['role' => 'member', 'status' => 'active']);
     }
 
     /**

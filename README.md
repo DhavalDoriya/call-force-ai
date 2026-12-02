@@ -30,6 +30,7 @@ Demo passwords are `password` for every local seeded account:
 | Finance | `finance@example.test` |
 | Support | `support@example.test` |
 | Organization Owner | `organization.owner@example.test` |
+| Organization Member (read-only) | `organization.member@example.test` |
 
 These accounts and passwords are development-only. Run `php artisan test` for the automated suite. Tests use an in-memory SQLite database; start MySQL with `docker compose up -d mysql`, then run `vendor/bin/phpunit -c phpunit.mysql.xml` to verify concurrent webhook credits, campaign starts, call-slot limits, and uniqueness constraints against MySQL 8.
 
@@ -39,6 +40,7 @@ These accounts and passwords are development-only. Run `php artisan test` for th
 - Keep staff roles explicit and enforce them in Laravel middleware/policies; frontend navigation is not authorization.
 - Use Sanctum same-origin session authentication and CSRF protection; do not store bearer tokens in browser storage.
 - Store monetary amounts as integer minor units. A call ledger and wallet transaction preserve the financial history.
+- Record corrections as immutable financial adjustments; wallet changes also append a linked wallet transaction, and call finance reports include ledger adjustments.
 - Keep payment provider integration behind an adapter. Stripe is configured in test mode; checkout/webhook effects are transactional and idempotent.
 - Use a database queue and fake dialer. Database-backed locks, reservations, and call slots enforce campaign concurrency.
 - Store only imported campaign contacts after parsing; never expose private file paths or full payment secrets.

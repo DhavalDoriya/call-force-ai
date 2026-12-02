@@ -16,14 +16,23 @@ class PackageController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        $filters = $request->validate([
+            'status' => ['sometimes', 'in:active,inactive'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:name,price_minor,credits,sort_order,status,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
         $query = Package::query();
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status')->toString());
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
         }
 
-        return PackageResource::collection($query->orderBy('sort_order')->orderBy('name')
-            ->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        $sortBy = $filters['sort_by'] ?? 'sort_order';
+        $sortDirection = $filters['sort_dir'] ?? 'asc';
+
+        return PackageResource::collection($query->orderBy($sortBy, $sortDirection)->orderBy('id')
+            ->paginate($filters['per_page'] ?? 10));
     }
 
     public function available(Request $request): AnonymousResourceCollection

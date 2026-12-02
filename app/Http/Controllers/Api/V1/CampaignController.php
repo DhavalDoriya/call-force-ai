@@ -28,47 +28,70 @@ class CampaignController extends Controller
     public function adminIndex(Request $request): AnonymousResourceCollection
     {
         abort_unless($this->canStaffManageCampaigns($request), 403);
+        $filters = $request->validate([
+            'status' => ['sometimes', 'in:draft,queued,running,paused,stopped,completed,failed'],
+            'agent_id' => ['sometimes', 'uuid', 'exists:agents,id'],
+            'organization_id' => ['sometimes', 'uuid', 'exists:organizations,id'],
+            'search' => ['sometimes', 'string', 'max:255'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:name,status,contact_count,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
         $query = Campaign::query()->with('agent:id,name', 'organization:id,name');
 
         foreach (['status', 'agent_id', 'organization_id'] as $filter) {
-            if ($request->filled($filter)) {
-                $query->where($filter, $request->input($filter));
+            if (isset($filters[$filter])) {
+                $query->where($filter, $filters[$filter]);
             }
         }
 
-        if ($request->filled('search')) {
-            $search = $request->string('search')->trim()->toString();
+        if (isset($filters['search'])) {
+            $search = trim($filters['search']);
             $query->where('name', 'like', "%{$search}%");
         }
 
-        return CampaignResource::collection($query->latest()->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        return CampaignResource::collection($query
+            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')
+            ->orderBy('id')->paginate($filters['per_page'] ?? 10));
     }
 
     public function index(Request $request): AnonymousResourceCollection
     {
         $organizationIds = $this->organizationIdsForUser($request);
+        $filters = $request->validate([
+            'status' => ['sometimes', 'in:draft,queued,running,paused,stopped,completed,failed'],
+            'agent_id' => ['sometimes', 'uuid', 'exists:agents,id'],
+            'from' => ['sometimes', 'date'],
+            'to' => ['sometimes', 'date', 'after_or_equal:from'],
+            'search' => ['sometimes', 'string', 'max:255'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:name,status,contact_count,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
         $query = Campaign::query()->whereIn('organization_id', $organizationIds);
 
         foreach (['status', 'agent_id'] as $filter) {
-            if ($request->filled($filter)) {
-                $query->where($filter, $request->input($filter));
+            if (isset($filters[$filter])) {
+                $query->where($filter, $filters[$filter]);
             }
         }
 
-        if ($request->filled('from')) {
-            $query->whereDate('created_at', '>=', $request->date('from'));
+        if (isset($filters['from'])) {
+            $query->whereDate('created_at', '>=', $filters['from']);
         }
 
-        if ($request->filled('to')) {
-            $query->whereDate('created_at', '<=', $request->date('to'));
+        if (isset($filters['to'])) {
+            $query->whereDate('created_at', '<=', $filters['to']);
         }
 
-        if ($request->filled('search')) {
-            $search = $request->string('search')->trim()->toString();
+        if (isset($filters['search'])) {
+            $search = trim($filters['search']);
             $query->where('name', 'like', "%{$search}%");
         }
 
-        return CampaignResource::collection($query->latest()->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        return CampaignResource::collection($query
+            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')
+            ->orderBy('id')->paginate($filters['per_page'] ?? 10));
     }
 
     public function store(StoreCampaignRequest $request): JsonResponse
@@ -229,10 +252,16 @@ class CampaignController extends Controller
     public function contacts(Request $request, Campaign $campaign): AnonymousResourceCollection
     {
         $this->ensureCanView($request, $campaign);
+        $filters = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:phone_e164,status,attempts,duration_seconds,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
 
         return CampaignContactResource::collection(CampaignContact::query()
-            ->where('campaign_id', $campaign->id)->orderBy('created_at')
-            ->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+            ->where('campaign_id', $campaign->id)
+            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'asc')->orderBy('id')
+            ->paginate($filters['per_page'] ?? 10));
     }
 
     public function report(Request $request, Campaign $campaign): StreamedResponse

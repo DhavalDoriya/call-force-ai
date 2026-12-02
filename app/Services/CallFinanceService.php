@@ -16,7 +16,19 @@ class CallFinanceService
         $query = DB::table('call_ledger_entries as ledger')
             ->join('calls', 'calls.id', '=', 'ledger.call_id')
             ->join('organizations', 'organizations.id', '=', 'ledger.organization_id')
-            ->join('agents', 'agents.id', '=', 'ledger.agent_id');
+            ->join('agents', 'agents.id', '=', 'ledger.agent_id')
+            ->leftJoinSub(
+                DB::table('financial_adjustments')
+                    ->where('target_type', 'call_ledger_entry')
+                    ->select('target_id')
+                    ->selectRaw('SUM(revenue_delta_minor) as revenue_delta_minor')
+                    ->selectRaw('SUM(cost_delta_minor) as cost_delta_minor')
+                    ->groupBy('target_id'),
+                'adjustments',
+                'adjustments.target_id',
+                '=',
+                'ledger.id',
+            );
 
         if (isset($filters['organization_id'])) {
             $query->where('ledger.organization_id', $filters['organization_id']);
@@ -41,9 +53,9 @@ class CallFinanceService
         }
 
         if (($filters['result'] ?? 'all') === 'profit') {
-            $query->whereRaw('(ledger.revenue_minor - ledger.cost_minor) > 0');
+            $query->whereRaw('(ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0) - ledger.cost_minor - COALESCE(adjustments.cost_delta_minor, 0)) > 0');
         } elseif (($filters['result'] ?? 'all') === 'loss') {
-            $query->whereRaw('(ledger.revenue_minor - ledger.cost_minor) < 0');
+            $query->whereRaw('(ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0) - ledger.cost_minor - COALESCE(adjustments.cost_delta_minor, 0)) < 0');
         }
 
         return $query;
@@ -56,8 +68,8 @@ class CallFinanceService
     public function totals(array $filters = []): array
     {
         $totals = $this->query($filters)
-            ->selectRaw('COALESCE(SUM(ledger.revenue_minor), 0) as revenue_minor')
-            ->selectRaw('COALESCE(SUM(ledger.cost_minor), 0) as cost_minor')
+            ->selectRaw('COALESCE(SUM(ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0)), 0) as revenue_minor')
+            ->selectRaw('COALESCE(SUM(ledger.cost_minor + COALESCE(adjustments.cost_delta_minor, 0)), 0) as cost_minor')
             ->first();
 
         $revenue = (int) $totals->revenue_minor;
@@ -75,10 +87,22 @@ class CallFinanceService
      */
     public function totalsForPeriod(string $fromUtc, string $toUtc): array
     {
-        $totals = DB::table('call_ledger_entries')
-            ->whereBetween('created_at', [$fromUtc, $toUtc])
-            ->selectRaw('COALESCE(SUM(revenue_minor), 0) as revenue_minor')
-            ->selectRaw('COALESCE(SUM(cost_minor), 0) as cost_minor')
+        $totals = DB::table('call_ledger_entries as ledger')
+            ->leftJoinSub(
+                DB::table('financial_adjustments')
+                    ->where('target_type', 'call_ledger_entry')
+                    ->select('target_id')
+                    ->selectRaw('SUM(revenue_delta_minor) as revenue_delta_minor')
+                    ->selectRaw('SUM(cost_delta_minor) as cost_delta_minor')
+                    ->groupBy('target_id'),
+                'adjustments',
+                'adjustments.target_id',
+                '=',
+                'ledger.id',
+            )
+            ->whereBetween('ledger.created_at', [$fromUtc, $toUtc])
+            ->selectRaw('COALESCE(SUM(ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0)), 0) as revenue_minor')
+            ->selectRaw('COALESCE(SUM(ledger.cost_minor + COALESCE(adjustments.cost_delta_minor, 0)), 0) as cost_minor')
             ->first();
 
         $revenue = (int) $totals->revenue_minor;

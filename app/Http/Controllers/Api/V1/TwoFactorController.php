@@ -20,7 +20,29 @@ class TwoFactorController extends Controller
         return response()->json(['data' => [
             'enabled' => $request->user()->two_factor_confirmed_at !== null,
             'confirmed_at' => $request->user()->two_factor_confirmed_at,
+            'setup_skipped' => $request->hasSession()
+                && (bool) $request->session()->get('auth.two_factor_setup_skipped', false),
         ]]);
+    }
+
+    public function skipSetup(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($this->isSuperAdmin($user), 403);
+
+        if ($user->two_factor_confirmed_at !== null) {
+            return response()->json(['message' => 'Two-factor authentication is already enabled.'], 409);
+        }
+
+        abort_if(! $request->hasSession(), 400, 'A browser session is required to skip setup.');
+
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+        ])->save();
+        $request->session()->put('auth.two_factor_setup_skipped', true);
+
+        return response()->json(['data' => ['setup_skipped' => true]]);
     }
 
     public function setup(Request $request, TwoFactorAuthenticationService $twoFactor): JsonResponse
@@ -63,6 +85,9 @@ class TwoFactorController extends Controller
             'two_factor_confirmed_at' => now(),
             'two_factor_recovery_codes' => $twoFactor->hashRecoveryCodes($codes),
         ])->save();
+        if ($request->hasSession()) {
+            $request->session()->forget('auth.two_factor_setup_skipped');
+        }
 
         return response()->json(['data' => ['enabled' => true, 'recovery_codes' => $codes]]);
     }

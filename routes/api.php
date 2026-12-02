@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CampaignController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\FinancialAdjustmentController;
 use App\Http\Controllers\Api\V1\InvitationAcceptanceController;
 use App\Http\Controllers\Api\V1\OrganizationAgentController;
 use App\Http\Controllers\Api\V1\OrganizationController;
@@ -110,9 +111,15 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('staff.role:super_admin,finance')->name('finance.organizations');
             Route::get('/finance/export', [FinanceController::class, 'export'])
                 ->middleware(['staff.role:super_admin,finance', 'throttle:10,1'])->name('finance.export');
+            Route::get('/financial-adjustments', [FinancialAdjustmentController::class, 'index'])
+                ->middleware('staff.role:super_admin,finance')->name('financial-adjustments.index');
+            Route::post('/financial-adjustments', [FinancialAdjustmentController::class, 'store'])
+                ->middleware('staff.role:super_admin')->name('financial-adjustments.store');
 
-            Route::get('/packages', [PackageController::class, 'index'])->name('packages.index');
-            Route::get('/packages/{package}', [PackageController::class, 'show'])->name('packages.show');
+            Route::get('/packages/{package}', [PackageController::class, 'show'])
+                ->middleware('staff.role:super_admin,finance')->name('packages.show');
+            Route::get('/packages', [PackageController::class, 'index'])
+                ->middleware('staff.role:super_admin,finance')->name('packages.index');
             Route::post('/packages', [PackageController::class, 'store'])
                 ->middleware('staff.role:super_admin')->name('packages.store');
             Route::match(['put', 'patch'], '/packages/{package}', [PackageController::class, 'update'])
@@ -124,6 +131,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('staff.role:super_admin')->name('payment-gateway.show');
             Route::patch('/payment-gateway', [PaymentGatewaySettingController::class, 'update'])
                 ->middleware('staff.role:super_admin')->name('payment-gateway.update');
+            Route::post('/payment-gateway/test', [PaymentGatewaySettingController::class, 'test'])
+                ->middleware('staff.role:super_admin')->name('payment-gateway.test');
             Route::get('/audit-logs', [AuditLogController::class, 'index'])
                 ->middleware('staff.role:super_admin')->name('audit-logs.index');
         });
@@ -159,6 +168,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         ->group(function (): void {
             Route::get('/', [TwoFactorController::class, 'show'])->name('show');
             Route::post('/setup', [TwoFactorController::class, 'setup'])->name('setup');
+            Route::post('/skip-setup', [TwoFactorController::class, 'skipSetup'])->name('skip-setup');
             Route::post('/confirm', [TwoFactorController::class, 'confirm'])->name('confirm');
             Route::post('/disable', [TwoFactorController::class, 'disable'])->name('disable');
         });

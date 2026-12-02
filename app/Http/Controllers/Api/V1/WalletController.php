@@ -26,10 +26,16 @@ class WalletController extends Controller
     public function transactions(Request $request): AnonymousResourceCollection
     {
         $organization = $this->organizationForRequest($request);
+        $filters = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:created_at,type,credits_delta,balance_after'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
 
         return WalletTransactionResource::collection(WalletTransaction::query()
-            ->where('organization_id', $organization->id)->latest()
-            ->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+            ->where('organization_id', $organization->id)
+            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')->orderBy('id')
+            ->paginate($filters['per_page'] ?? 10));
     }
 
     private function organizationForRequest(Request $request): Organization
@@ -37,7 +43,9 @@ class WalletController extends Controller
         abort_unless($request->user()?->account_type === 'organization' && $request->user()?->status === 'active', 403);
 
         $organizations = Organization::query()->whereHas('users', fn (Builder $builder) => $builder
-            ->where('user_id', $request->user()->id)->where('status', 'active'));
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'active')
+            ->whereIn('role', ['owner', 'admin']));
 
         if ($request->filled('organization_id')) {
             return $organizations->whereKey($request->string('organization_id')->toString())->firstOrFail();

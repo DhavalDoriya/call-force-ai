@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\Campaign;
+use App\Models\FinancialAdjustment;
 use App\Models\Organization;
 use App\Models\OrganizationInvitation;
 use App\Models\OrganizationUser;
@@ -22,6 +23,7 @@ class AuditEventObserver
         Package::class => ['code', 'name', 'description', 'price_minor', 'currency', 'credits', 'validity_days', 'status', 'sort_order'],
         PaymentGatewaySetting::class => ['provider', 'environment', 'publishable_key', 'key_last_four', 'is_active'],
         Campaign::class => ['organization_id', 'agent_id', 'name', 'status', 'contact_count'],
+        FinancialAdjustment::class => ['organization_id', 'created_by', 'target_type', 'target_id', 'adjustment_type', 'reverses_adjustment_id', 'currency', 'credits_delta', 'revenue_delta_minor', 'cost_delta_minor', 'reason'],
         OrganizationInvitation::class => ['organization_id', 'invited_by', 'email', 'role', 'expires_at', 'accepted_at', 'revoked_at'],
         OrganizationUser::class => ['organization_id', 'user_id', 'role', 'status'],
     ];

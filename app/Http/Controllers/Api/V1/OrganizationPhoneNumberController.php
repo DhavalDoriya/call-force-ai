@@ -26,6 +26,6 @@ class OrganizationPhoneNumberController extends Controller
         }
 
         return OrganizationPhoneNumberResource::collection($query->orderByDesc('is_default')->orderBy('phone_e164')
-            ->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+            ->paginate(min(max($request->integer('per_page', 10), 1), 100)));
     }
 }

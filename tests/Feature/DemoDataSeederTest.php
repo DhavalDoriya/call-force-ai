@@ -21,6 +21,12 @@ class DemoDataSeederTest extends TestCase
         $this->assertSame(20_000, DB::table('calls')->count());
         $this->assertSame(20_000, DB::table('call_ledger_entries')->count());
         $this->assertSame(10, DB::table('campaigns')->count());
+        $this->assertDatabaseHas('users', ['email' => 'organization.member@example.test', 'role' => 'organization_member']);
+        $this->assertDatabaseHas('organization_users', [
+            'user_id' => DB::table('users')->where('email', 'organization.member@example.test')->value('id'),
+            'role' => 'member',
+            'status' => 'active',
+        ]);
         $this->assertSame(1_000, DB::table('campaign_contacts')->count());
         $this->assertSame(100, DB::table('audit_logs')->where('action', 'like', 'demo.%')->count());
         $this->assertGreaterThanOrEqual(1_000, DB::table('wallet_transactions')->count());

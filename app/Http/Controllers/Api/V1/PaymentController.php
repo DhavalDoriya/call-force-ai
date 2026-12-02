@@ -25,14 +25,34 @@ class PaymentController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         abort_unless($request->user()?->account_type === 'organization' && $request->user()?->status === 'active', 403);
+        $filters = $request->validate([
+            'organization_id' => ['sometimes', 'uuid'],
+            'status' => ['sometimes', 'in:pending,paid,failed,refunded'],
+            'from' => ['sometimes', 'date'],
+            'to' => ['sometimes', 'date', 'after_or_equal:from'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:package_name,amount_minor,credits,status,paid_at,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
         $organizationIds = $this->organizationIds($request);
-        $query = Payment::query()->whereIn('organization_id', $organizationIds)->latest();
+        $query = Payment::query()->whereIn('organization_id', $organizationIds);
 
-        if ($request->filled('organization_id')) {
-            $query->where('organization_id', $request->string('organization_id')->toString());
+        if (isset($filters['organization_id'])) {
+            $query->where('organization_id', $filters['organization_id']);
+        }
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (isset($filters['from'])) {
+            $query->where('created_at', '>=', Carbon::parse($filters['from'], (string) config('app.timezone'))->startOfDay()->utc());
+        }
+        if (isset($filters['to'])) {
+            $query->where('created_at', '<=', Carbon::parse($filters['to'], (string) config('app.timezone'))->endOfDay()->utc());
         }
 
-        return PaymentResource::collection($query->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        return PaymentResource::collection($query
+            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')->orderBy('id')
+            ->paginate($filters['per_page'] ?? 10));
     }
 
     public function checkout(CreateCheckoutSessionRequest $request, PaymentService $payments): JsonResponse
@@ -96,7 +116,9 @@ class PaymentController extends Controller
     {
         $query = $this->adminPaymentQuery($request)->with('organization:id,name');
 
-        return PaymentResource::collection($query->latest()->paginate(min(max($request->integer('per_page', 25), 1), 100)));
+        return PaymentResource::collection($query
+            ->orderBy($request->input('sort_by', 'created_at'), $request->input('sort_dir', 'desc'))
+            ->orderBy('id')->paginate($request->integer('per_page', 10)));
     }
 
     public function adminExport(Request $request): StreamedResponse
@@ -137,10 +159,14 @@ class PaymentController extends Controller
 
         $filters = $request->validate([
             'organization_id' => ['sometimes', 'uuid', 'exists:organizations,id'],
+            'organization' => ['sometimes', 'string', 'max:255'],
             'status' => ['sometimes', 'in:pending,paid,failed,refunded'],
             'provider' => ['sometimes', 'string', 'max:32'],
             'from' => ['sometimes', 'date'],
             'to' => ['sometimes', 'date', 'after_or_equal:from'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:package_name,amount_minor,credits,status,paid_at,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
         ]);
         $query = Payment::query();
 
@@ -148,6 +174,12 @@ class PaymentController extends Controller
             if (isset($filters[$field])) {
                 $query->where($field, $filters[$field]);
             }
+        }
+        if (isset($filters['organization'])) {
+            $organization = trim($filters['organization']);
+            $query->whereHas('organization', fn ($builder) => $builder->where('name', 'like', "%{$organization}%")
+                ->orWhere('email', 'like', "%{$organization}%")
+                ->orWhere('code', 'like', "%{$organization}%"));
         }
         if (isset($filters['from'])) {
             $from = Carbon::parse($filters['from'], (string) config('app.timezone'))->startOfDay()->utc();

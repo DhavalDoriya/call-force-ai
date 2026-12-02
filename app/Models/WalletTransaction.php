@@ -12,5 +12,5 @@ class WalletTransaction extends Model
     /** @use HasFactory<WalletTransactionFactory> */
     use HasFactory, HasUuids;
 
-    protected $fillable = ['wallet_id', 'organization_id', 'payment_id', 'call_id', 'type', 'credits_delta', 'balance_before', 'balance_after', 'idempotency_key', 'created_by'];
+    protected $fillable = ['wallet_id', 'organization_id', 'payment_id', 'call_id', 'financial_adjustment_id', 'type', 'credits_delta', 'balance_before', 'balance_after', 'idempotency_key', 'created_by'];
 }

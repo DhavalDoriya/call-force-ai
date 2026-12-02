@@ -1,13 +1,14 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import QRCode from 'react-qr-code';
 import { ApiError, prepareCsrfSession } from './lib/api';
 import { authApi } from './lib/auth';
 import { securityApi, type TwoFactorSetup } from './lib/security';
 import { Workspace } from './workspace';
 import type { User } from './types/api';
 
-const inputClass = 'w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
-const buttonClass = 'w-full rounded-lg bg-indigo-600 px-4 py-3 font-medium text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60';
+const inputClass = 'cf-input';
+const buttonClass = 'cf-button cf-button--primary cf-auth-submit disabled:cursor-wait disabled:opacity-60';
 
 function App() {
     const [user, setUser] = useState<User | null>(null);
@@ -33,7 +34,7 @@ function App() {
                 if (currentUser.account_type === 'staff' && currentUser.role === 'super_admin') {
                     const status = await securityApi.status();
                     if (!active) return;
-                    if (!status.data.enabled) {
+                    if (!status.data.enabled && !status.data.setup_skipped) {
                         const setup = await securityApi.setup();
                         if (active) setTwoFactorSetup(setup.data);
                     }
@@ -76,7 +77,7 @@ function App() {
         setUser(currentUser);
         if (currentUser.account_type === 'staff' && currentUser.role === 'super_admin') {
             const status = await securityApi.status();
-            if (!status.data.enabled) setTwoFactorSetup((await securityApi.setup()).data);
+            if (!status.data.enabled && !status.data.setup_skipped) setTwoFactorSetup((await securityApi.setup()).data);
         }
     }
 
@@ -86,6 +87,15 @@ function App() {
             const response = await securityApi.confirm(code);
             setRecoveryCodes(response.data.recovery_codes);
             setSetupConfirmed(true);
+        } catch (reason) { setError(message(reason)); }
+        finally { setBusy(false); }
+    }
+
+    async function skipTwoFactorSetup(): Promise<void> {
+        setBusy(true); setError('');
+        try {
+            await securityApi.skipSetup();
+            setTwoFactorSetup(null);
         } catch (reason) { setError(message(reason)); }
         finally { setBusy(false); }
     }
@@ -100,7 +110,7 @@ function App() {
     if (checking) return <main className="grid min-h-screen place-items-center bg-slate-50 text-sm text-slate-500" role="status">Checking your session…</main>;
     if (inviteToken && !user) return <InvitationPage token={inviteToken} onAccepted={(currentUser) => void acceptUser(currentUser)} />;
     if (challenge) return <CodeForm busy={busy} error={error} recoveryMode={recoveryMode} setRecoveryMode={setRecoveryMode} submit={verifyCode}/>;
-    if (user && twoFactorSetup && !setupConfirmed) return <TwoFactorEnrollment busy={busy} error={error} setup={twoFactorSetup} submit={confirmTwoFactor}/>;
+    if (user && twoFactorSetup && !setupConfirmed) return <TwoFactorEnrollment busy={busy} error={error} setup={twoFactorSetup} skip={() => void skipTwoFactorSetup()} submit={confirmTwoFactor}/>;
     if (user && setupConfirmed) return <RecoveryCodes codes={recoveryCodes} continueToWorkspace={() => { setTwoFactorSetup(null); setSetupConfirmed(false); setRecoveryCodes([]); }} />;
     if (user) return <Workspace user={user} onSignOut={() => void signOut()}/>;
     return <LoginForm busy={busy} email={email} error={error} onEmail={setEmail} onPassword={setPassword} onSubmit={submitLogin} password={password}/>;
@@ -115,9 +125,9 @@ function CodeForm({ busy, error, recoveryMode, setRecoveryMode, submit }: { busy
     return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Two-factor verification</h1><p className="mt-2 text-sm text-slate-600">{recoveryMode ? 'Enter one of your unused recovery codes.' : 'Enter the six-digit code from your authenticator app.'}</p><form className="mt-6 space-y-4" onSubmit={(event) => { event.preventDefault(); submit(value); }}><label className="block text-sm">{recoveryMode ? 'Recovery code' : 'Authenticator code'}<input autoComplete="one-time-code" className={`${inputClass} mt-1`} onChange={(event) => setValue(event.target.value)} required value={value}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Verify and sign in'}</button></form><button className="mt-4 text-sm text-indigo-700 underline" onClick={() => { setRecoveryMode(!recoveryMode); setValue(''); }} type="button">{recoveryMode ? 'Use authenticator code' : 'Use a recovery code'}</button></section></main>;
 }
 
-function TwoFactorEnrollment({ setup, busy, error, submit }: { setup: TwoFactorSetup; busy: boolean; error: string; submit: (code: string) => void }) {
+function TwoFactorEnrollment({ setup, busy, error, skip, submit }: { setup: TwoFactorSetup; busy: boolean; error: string; skip: () => void; submit: (code: string) => void }) {
     const [code, setCode] = useState('');
-    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-xl rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Secure your Super Admin account</h1><p className="mt-2 text-sm text-slate-600">Add this key to an authenticator app, then enter its six-digit code to finish setup.</p><div className="mt-5 rounded-lg bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Authenticator setup URI</p><code className="mt-2 block break-all text-sm">{setup.otpauth_uri}</code><p className="mt-4 text-xs font-semibold uppercase text-slate-500">Manual setup key</p><code className="mt-2 block select-all font-mono">{setup.secret}</code></div><form className="mt-5 space-y-4" onSubmit={(event) => { event.preventDefault(); submit(code); }}><label className="block text-sm">Verification code<input autoComplete="one-time-code" className={`${inputClass} mt-1`} inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value)} required value={code}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Enable two-factor authentication'}</button></form></section></main>;
+    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-xl rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Secure your Super Admin account</h1><p className="mt-2 text-sm text-slate-600">Scan this code with an authenticator app, then enter its six-digit code to finish setup.</p><div aria-label="Authenticator setup QR code" className="cf-auth-qr"><QRCode title="Authenticator setup QR code" value={setup.otpauth_uri}/></div><div className="mt-4 rounded-lg bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Can’t scan? Enter the setup key manually</p><code className="mt-2 block select-all font-mono">{setup.secret}</code></div><form className="mt-5 space-y-4" onSubmit={(event) => { event.preventDefault(); submit(code); }}><label className="block text-sm">Verification code<input autoComplete="one-time-code" className={`${inputClass} mt-1`} inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value)} required value={code}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Enable two-factor authentication'}</button></form><p className="mt-5 text-xs text-slate-500">You can skip this for the current session. We’ll ask again the next time you sign in.</p><button className="cf-button cf-button--secondary cf-auth-submit mt-3" disabled={busy} onClick={skip} type="button">Skip for now</button></section></main>;
 }
 
 function RecoveryCodes({ codes, continueToWorkspace }: { codes: string[]; continueToWorkspace: () => void }) {
@@ -144,8 +154,8 @@ function InvitationPage({ token, onAccepted }: { token: string; onAccepted: (use
     return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Accept organization invitation</h1><p className="mt-2 text-sm text-slate-600">Choose your name and a password to activate your account.</p><form className="mt-6 space-y-4" onSubmit={(event) => void accept(event)}><label className="block text-sm">Name<input autoComplete="name" className={`${inputClass} mt-1`} onChange={(event) => setName(event.target.value)} required value={name}/></label><label className="block text-sm">Password<input autoComplete="new-password" className={`${inputClass} mt-1`} minLength={8} onChange={(event) => setPassword(event.target.value)} required type="password" value={password}/></label><label className="block text-sm">Confirm password<input autoComplete="new-password" className={`${inputClass} mt-1`} onChange={(event) => setConfirmation(event.target.value)} required type="password" value={confirmation}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Accepting…' : 'Accept and sign in'}</button></form></section></main>;
 }
 
-function Brand() { return <p className="text-sm font-medium uppercase tracking-widest text-indigo-600">Call Force AI</p>; }
-function ErrorMessage({ error }: { error: string }) { return error ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{error}</p> : null; }
+function Brand() { return <p className="cf-auth-brand">Call Force AI</p>; }
+function ErrorMessage({ error }: { error: string }) { return error ? <p className="cf-auth-error" role="alert">{error}</p> : null; }
 function message(reason: unknown): string { return reason instanceof Error ? reason.message : 'The request could not be completed.'; }
 
 const rootElement = document.getElementById('app');

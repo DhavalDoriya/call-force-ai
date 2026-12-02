@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Agent;
 use App\Models\Campaign;
+use App\Models\FinancialAdjustment;
 use App\Models\Organization;
 use App\Models\OrganizationInvitation;
 use App\Models\OrganizationUser;
@@ -32,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
         Package::observe(AuditEventObserver::class);
         PaymentGatewaySetting::observe(AuditEventObserver::class);
         Campaign::observe(AuditEventObserver::class);
+        FinancialAdjustment::observe(AuditEventObserver::class);
         OrganizationInvitation::observe(AuditEventObserver::class);
         OrganizationUser::observe(AuditEventObserver::class);
     }

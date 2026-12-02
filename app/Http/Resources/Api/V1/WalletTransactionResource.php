@@ -23,6 +23,7 @@ class WalletTransactionResource extends JsonResource
             'balance_after' => $this->balance_after,
             'payment_id' => $this->payment_id,
             'call_id' => $this->call_id,
+            'financial_adjustment_id' => $this->financial_adjustment_id,
             'created_at' => $this->created_at?->toISOString(),
         ];
     }
