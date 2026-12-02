@@ -1,237 +1,152 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ApiError } from './lib/api';
+import { ApiError, prepareCsrfSession } from './lib/api';
 import { authApi } from './lib/auth';
-import { agentApi } from './lib/agents';
-import { consoleApi } from './lib/console';
-import { organizationApi } from './lib/organizations';
+import { securityApi, type TwoFactorSetup } from './lib/security';
+import { Workspace } from './workspace';
 import type { User } from './types/api';
-import type { Agent, Organization } from './types';
-import type { Campaign, DashboardSummary, FinanceCall } from './lib/console';
 
-type Section = 'Overview' | 'Organizations' | 'Agents' | 'Campaigns' | 'Finance';
+const inputClass = 'w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
+const buttonClass = 'w-full rounded-lg bg-indigo-600 px-4 py-3 font-medium text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60';
 
 function App() {
     const [user, setUser] = useState<User | null>(null);
+    const [checking, setChecking] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [error, setError] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [section, setSection] = useState<Section>('Overview');
-    const [records, setRecords] = useState<Array<Organization | Agent | Campaign | FinanceCall>>([]);
-    const [summary, setSummary] = useState<DashboardSummary | null>(null);
+    const [challenge, setChallenge] = useState(false);
+    const [recoveryMode, setRecoveryMode] = useState(false);
+    const [twoFactorSetup, setTwoFactorSetup] = useState<TwoFactorSetup | null>(null);
+    const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+    const [setupConfirmed, setSetupConfirmed] = useState(false);
+    const [inviteToken] = useState(() => new URLSearchParams(window.location.search).get('token') ?? new URLSearchParams(window.location.search).get('invite'));
 
     useEffect(() => {
-        authApi.currentUser()
-            .then((currentUser) => {
+        let active = true;
+        const restore = async () => {
+            try {
+                const currentUser = await authApi.currentUser();
+                if (!active) return;
                 setUser(currentUser);
-                if (currentUser.account_type === 'organization') setSection('Campaigns');
-            })
-            .catch((reason: unknown) => {
-                if (!(reason instanceof ApiError) || reason.status !== 401) {
-                    setError(reason instanceof Error ? reason.message : 'Unable to check your session.');
+                if (currentUser.account_type === 'staff' && currentUser.role === 'super_admin') {
+                    const status = await securityApi.status();
+                    if (!active) return;
+                    if (!status.data.enabled) {
+                        const setup = await securityApi.setup();
+                        if (active) setTwoFactorSetup(setup.data);
+                    }
                 }
-            });
+            } catch (reason) {
+                if (active && (!(reason instanceof ApiError) || reason.status !== 401)) setError(message(reason));
+            } finally {
+                if (active) setChecking(false);
+            }
+        };
+        void restore();
+        return () => { active = false; };
     }, []);
 
     async function submitLogin(event: FormEvent<HTMLFormElement>): Promise<void> {
-        event.preventDefault();
-        setBusy(true);
-        setError('');
-
+        event.preventDefault(); setBusy(true); setError('');
         try {
-            const currentUser = await authApi.login(email, password);
-            setUser(currentUser);
-            if (currentUser.account_type === 'organization') setSection('Campaigns');
-        } catch (reason: unknown) {
-            setError(reason instanceof Error ? reason.message : 'Sign in failed.');
-        } finally {
-            setBusy(false);
+            await prepareCsrfSession();
+            const response = await securityApi.login(email, password);
+            if ('two_factor_required' in response.data) {
+                setChallenge(true);
+            } else {
+                await acceptUser(response.data);
+            }
+        } catch (reason) { setError(message(reason)); }
+        finally { setBusy(false); }
+    }
+
+    async function verifyCode(value: string): Promise<void> {
+        setBusy(true); setError('');
+        try {
+            const response = await securityApi.verifyLogin(recoveryMode ? { recovery_code: value } : { code: value });
+            setChallenge(false);
+            await acceptUser(response.data);
+        } catch (reason) { setError(message(reason)); }
+        finally { setBusy(false); }
+    }
+
+    async function acceptUser(currentUser: User): Promise<void> {
+        setUser(currentUser);
+        if (currentUser.account_type === 'staff' && currentUser.role === 'super_admin') {
+            const status = await securityApi.status();
+            if (!status.data.enabled) setTwoFactorSetup((await securityApi.setup()).data);
         }
+    }
+
+    async function confirmTwoFactor(code: string): Promise<void> {
+        setBusy(true); setError('');
+        try {
+            const response = await securityApi.confirm(code);
+            setRecoveryCodes(response.data.recovery_codes);
+            setSetupConfirmed(true);
+        } catch (reason) { setError(message(reason)); }
+        finally { setBusy(false); }
     }
 
     async function signOut(): Promise<void> {
         setBusy(true);
-        setError('');
+        try { await authApi.logout(); setUser(null); setPassword(''); setTwoFactorSetup(null); setRecoveryCodes([]); setSetupConfirmed(false); }
+        catch (reason) { setError(message(reason)); }
+        finally { setBusy(false); }
+    }
 
+    if (checking) return <main className="grid min-h-screen place-items-center bg-slate-50 text-sm text-slate-500" role="status">Checking your session…</main>;
+    if (inviteToken && !user) return <InvitationPage token={inviteToken} onAccepted={(currentUser) => void acceptUser(currentUser)} />;
+    if (challenge) return <CodeForm busy={busy} error={error} recoveryMode={recoveryMode} setRecoveryMode={setRecoveryMode} submit={verifyCode}/>;
+    if (user && twoFactorSetup && !setupConfirmed) return <TwoFactorEnrollment busy={busy} error={error} setup={twoFactorSetup} submit={confirmTwoFactor}/>;
+    if (user && setupConfirmed) return <RecoveryCodes codes={recoveryCodes} continueToWorkspace={() => { setTwoFactorSetup(null); setSetupConfirmed(false); setRecoveryCodes([]); }} />;
+    if (user) return <Workspace user={user} onSignOut={() => void signOut()}/>;
+    return <LoginForm busy={busy} email={email} error={error} onEmail={setEmail} onPassword={setPassword} onSubmit={submitLogin} password={password}/>;
+}
+
+function LoginForm({ email, password, busy, error, onEmail, onPassword, onSubmit }: { email: string; password: string; busy: boolean; error: string; onEmail: (value: string) => void; onPassword: (value: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10 text-slate-900"><section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Sign in to your workspace</h1><p className="mt-2 text-sm text-slate-600">Use your staff or organization account.</p><form className="mt-8 space-y-5" onSubmit={onSubmit}><label className="block text-sm font-medium">Email address<input autoComplete="email" className={`${inputClass} mt-2`} onChange={(event) => onEmail(event.target.value)} required type="email" value={email}/></label><label className="block text-sm font-medium">Password<input autoComplete="current-password" className={`${inputClass} mt-2`} onChange={(event) => onPassword(event.target.value)} required type="password" value={password}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></section></main>;
+}
+
+function CodeForm({ busy, error, recoveryMode, setRecoveryMode, submit }: { busy: boolean; error: string; recoveryMode: boolean; setRecoveryMode: (value: boolean) => void; submit: (value: string) => void }) {
+    const [value, setValue] = useState('');
+    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Two-factor verification</h1><p className="mt-2 text-sm text-slate-600">{recoveryMode ? 'Enter one of your unused recovery codes.' : 'Enter the six-digit code from your authenticator app.'}</p><form className="mt-6 space-y-4" onSubmit={(event) => { event.preventDefault(); submit(value); }}><label className="block text-sm">{recoveryMode ? 'Recovery code' : 'Authenticator code'}<input autoComplete="one-time-code" className={`${inputClass} mt-1`} onChange={(event) => setValue(event.target.value)} required value={value}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Verify and sign in'}</button></form><button className="mt-4 text-sm text-indigo-700 underline" onClick={() => { setRecoveryMode(!recoveryMode); setValue(''); }} type="button">{recoveryMode ? 'Use authenticator code' : 'Use a recovery code'}</button></section></main>;
+}
+
+function TwoFactorEnrollment({ setup, busy, error, submit }: { setup: TwoFactorSetup; busy: boolean; error: string; submit: (code: string) => void }) {
+    const [code, setCode] = useState('');
+    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-xl rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Secure your Super Admin account</h1><p className="mt-2 text-sm text-slate-600">Add this key to an authenticator app, then enter its six-digit code to finish setup.</p><div className="mt-5 rounded-lg bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Authenticator setup URI</p><code className="mt-2 block break-all text-sm">{setup.otpauth_uri}</code><p className="mt-4 text-xs font-semibold uppercase text-slate-500">Manual setup key</p><code className="mt-2 block select-all font-mono">{setup.secret}</code></div><form className="mt-5 space-y-4" onSubmit={(event) => { event.preventDefault(); submit(code); }}><label className="block text-sm">Verification code<input autoComplete="one-time-code" className={`${inputClass} mt-1`} inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value)} required value={code}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Enable two-factor authentication'}</button></form></section></main>;
+}
+
+function RecoveryCodes({ codes, continueToWorkspace }: { codes: string[]; continueToWorkspace: () => void }) {
+    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-xl rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Save your recovery codes</h1><p className="mt-2 text-sm text-slate-600">Each code can be used once if you lose access to your authenticator. This list is shown only now.</p><ul className="my-5 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-4 font-mono text-sm">{codes.map((code) => <li key={code}>{code}</li>)}</ul><button className={buttonClass} onClick={continueToWorkspace} type="button">I saved these codes</button></section></main>;
+}
+
+function InvitationPage({ token, onAccepted }: { token: string; onAccepted: (user: User) => void }) {
+    const [name, setName] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirmation, setConfirmation] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const accept = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault(); setBusy(true); setError('');
         try {
-            await authApi.logout();
-            setUser(null);
-            setPassword('');
-        } catch (reason: unknown) {
-            setError(reason instanceof Error ? reason.message : 'Sign out failed.');
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    useEffect(() => {
-        if (!user) return;
-        let active = true;
-        setBusy(true);
-        setError('');
-        const load = async (): Promise<void> => {
-            try {
-                if (section === 'Overview') {
-                    const result = await consoleApi.summary();
-                    if (active) setSummary(result.data);
-                } else if (section === 'Organizations') {
-                    const result = await organizationApi.list();
-                    if (active) setRecords(result.data);
-                } else if (section === 'Agents') {
-                    const result = await agentApi.list();
-                    if (active) setRecords(result.data);
-                } else if (section === 'Campaigns') {
-                    const result = await consoleApi.campaigns(user.account_type === 'organization');
-                    if (active) setRecords(result.data);
-                } else {
-                    const result = await consoleApi.financeCalls();
-                    if (active) setRecords(result.data);
-                }
-            } catch (reason: unknown) {
-                if (active) setError(reason instanceof Error ? reason.message : 'Unable to load this section.');
-            } finally {
-                if (active) setBusy(false);
-            }
-        };
-        void load();
-        return () => { active = false; };
-    }, [user, section]);
-
-    async function campaignAction(campaign: Campaign, action: 'start' | 'pause' | 'resume' | 'stop'): Promise<void> {
-        setBusy(true);
-        try {
-            await consoleApi.campaignAction(campaign.id, action, user?.account_type === 'organization');
-            const result = await consoleApi.campaigns(user?.account_type === 'organization');
-            setRecords(result.data);
-        } catch (reason: unknown) {
-            setError(reason instanceof Error ? reason.message : 'Campaign action failed.');
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    async function importCampaignContacts(campaign: Campaign, file?: File): Promise<void> {
-        if (!file) return;
-        setBusy(true);
-        setError('');
-        try {
-            const result = await consoleApi.importContacts(campaign.id, file, true);
-            setError(`Import complete: ${result.data.accepted_count} accepted, ${result.data.rejected_count} rejected.`);
-            const campaigns = await consoleApi.campaigns(true);
-            setRecords(campaigns.data);
-        } catch (reason: unknown) {
-            setError(reason instanceof Error ? reason.message : 'Contact import failed.');
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    if (user) {
-        const sections: Section[] = user.account_type === 'staff'
-            ? ['Overview', 'Organizations', 'Agents', ...(['super_admin', 'support'].includes(user.role) ? ['Campaigns' as const] : []), ...(['super_admin', 'finance'].includes(user.role) ? ['Finance' as const] : [])]
-            : ['Campaigns'];
-        return (
-            <main className="min-h-screen bg-slate-50 text-slate-900">
-                <header className="border-b border-slate-200 bg-white px-6 py-5">
-                    <div className="mx-auto flex max-w-7xl items-center justify-between">
-                        <div><p className="text-sm font-medium uppercase tracking-widest text-indigo-600">Call Force AI</p><h1 className="mt-1 text-2xl font-semibold">Operations console</h1></div>
-                        <div className="flex items-center gap-4"><span className="text-sm text-slate-600">{user.name}</span><button className="rounded-lg border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-50" disabled={busy} onClick={() => void signOut()} type="button">Sign out</button></div>
-                    </div>
-                </header>
-                <div className="mx-auto grid max-w-7xl gap-6 px-6 py-8 md:grid-cols-[210px_1fr]">
-                    <nav className="flex gap-2 overflow-x-auto md:flex-col">{sections.map((item) => <button key={item} className={`rounded-lg px-4 py-3 text-left text-sm font-medium ${section === item ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'}`} onClick={() => setSection(item)} type="button">{item}</button>)}</nav>
-                    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                        <div className="mb-6 flex items-center justify-between"><div><h2 className="text-xl font-semibold">{section}</h2><p className="mt-1 text-sm text-slate-500">{busy ? 'Loading…' : 'Live data from your workspace'}</p></div></div>
-                        {error && <p className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{error}</p>}
-                        {section === 'Overview' && summary && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[
-                            ['Active organizations', summary.organizations.active], ['Inactive organizations', summary.organizations.inactive], ['Active agents', summary.active_agents], ['Calls this month', summary.calls_this_month],
-                        ].map(([label, value]) => <article key={label} className="rounded-xl border border-slate-200 p-5"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-3xl font-semibold">{value}</p></article>)}</div>}
-                        {section !== 'Overview' && <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-xs uppercase text-slate-500"><tr>{tableHeaders(section).map((header) => <th className="px-3 py-3" key={header}>{header}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{records.map((record) => <tr key={recordKey(record)}><td className="px-3 py-3 font-medium">{displayName(record)}</td><td className="px-3 py-3">{displaySecondary(record, section)}</td><td className="px-3 py-3">{displayStatus(record, section)}</td>{section === 'Campaigns' && <td className="flex flex-wrap gap-2 px-3 py-3">{campaignActions(record as Campaign).map((action) => <button className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50" disabled={busy} key={action} onClick={() => void campaignAction(record as Campaign, action)} type="button">{action}</button>)}{user.account_type === 'organization' && (record as Campaign).status === 'draft' && <label className="cursor-pointer rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">Import CSV/XLSX<input accept=".csv,.txt,.xlsx" className="hidden" disabled={busy} onChange={(event) => void importCampaignContacts(record as Campaign, event.target.files?.[0])} type="file" /></label>}</td>}</tr>)}</tbody></table>{records.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No records found.</p>}</div>}
-                    </section>
-                </div>
-            </main>
-        );
-    }
-
-    return (
-        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10 text-slate-900">
-            <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-                <p className="text-sm font-medium uppercase tracking-widest text-indigo-600">Call Force AI</p>
-                <h1 className="mt-3 text-2xl font-semibold">Sign in to your workspace</h1>
-                <p className="mt-2 text-sm text-slate-600">Use your staff or organization account.</p>
-
-                <form className="mt-8 space-y-5" onSubmit={(event) => void submitLogin(event)}>
-                    <label className="block text-sm font-medium">
-                        Email address
-                        <input
-                            autoComplete="email"
-                            className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                            onChange={(event) => setEmail(event.target.value)}
-                            required
-                            type="email"
-                            value={email}
-                        />
-                    </label>
-                    <label className="block text-sm font-medium">
-                        Password
-                        <input
-                            autoComplete="current-password"
-                            className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                            onChange={(event) => setPassword(event.target.value)}
-                            required
-                            type="password"
-                            value={password}
-                        />
-                    </label>
-                    {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{error}</p>}
-                    <button
-                        className="w-full rounded-lg bg-indigo-600 px-4 py-3 font-medium text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
-                        disabled={busy}
-                        type="submit"
-                    >
-                        {busy ? 'Signing in…' : 'Sign in'}
-                    </button>
-                </form>
-            </section>
-        </main>
-    );
+            const response = await securityApi.acceptInvitation({ token, name, password, password_confirmation: confirmation });
+            await prepareCsrfSession();
+            const login = await securityApi.login(response.data.email, password);
+            if ('two_factor_required' in login.data) throw new Error('Unexpected two-factor challenge for an organization account.');
+            onAccepted(login.data);
+        } catch (reason) { setError(message(reason)); }
+        finally { setBusy(false); }
+    };
+    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Accept organization invitation</h1><p className="mt-2 text-sm text-slate-600">Choose your name and a password to activate your account.</p><form className="mt-6 space-y-4" onSubmit={(event) => void accept(event)}><label className="block text-sm">Name<input autoComplete="name" className={`${inputClass} mt-1`} onChange={(event) => setName(event.target.value)} required value={name}/></label><label className="block text-sm">Password<input autoComplete="new-password" className={`${inputClass} mt-1`} minLength={8} onChange={(event) => setPassword(event.target.value)} required type="password" value={password}/></label><label className="block text-sm">Confirm password<input autoComplete="new-password" className={`${inputClass} mt-1`} onChange={(event) => setConfirmation(event.target.value)} required type="password" value={confirmation}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Accepting…' : 'Accept and sign in'}</button></form></section></main>;
 }
 
-function tableHeaders(section: Section): string[] {
-    return section === 'Organizations' ? ['Organization', 'Code', 'Status'] : section === 'Agents' ? ['Agent', 'Organization', 'Status'] : section === 'Campaigns' ? ['Campaign', 'Organization', 'Status', 'Actions'] : ['Call', 'Organization / Agent', 'Status'];
-}
-
-function recordKey(record: Organization | Agent | Campaign | FinanceCall): string {
-    return 'call_id' in record ? record.call_id : record.id;
-}
-
-function displayName(record: Organization | Agent | Campaign | FinanceCall): string {
-    if ('call_id' in record) return record.call_id.slice(0, 8);
-    if ('code' in record) return record.name;
-    return record.name;
-}
-
-function displaySecondary(record: Organization | Agent | Campaign | FinanceCall, section: Section): string {
-    if ('call_id' in record) return `${record.organization.name} / ${record.agent.name}`;
-    if (section === 'Organizations' && 'code' in record) return record.code;
-    if (section === 'Agents' && 'organization' in record) return record.organization?.name ?? '—';
-    if ('organization' in record) return record.organization?.name ?? '—';
-    return '—';
-}
-
-function displayStatus(record: Organization | Agent | Campaign | FinanceCall, section: Section): string {
-    return section === 'Finance' && 'profit_minor' in record ? `${record.status} · ${(record.profit_minor / 100).toFixed(2)} ${record.currency}` : record.status;
-}
-
-function campaignActions(campaign: Campaign): Array<'start' | 'pause' | 'resume' | 'stop'> {
-    if (campaign.status === 'draft') return ['start'];
-    if (campaign.status === 'queued' || campaign.status === 'running') return ['pause', 'stop'];
-    if (campaign.status === 'paused') return ['resume', 'stop'];
-    return [];
-}
+function Brand() { return <p className="text-sm font-medium uppercase tracking-widest text-indigo-600">Call Force AI</p>; }
+function ErrorMessage({ error }: { error: string }) { return error ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{error}</p> : null; }
+function message(reason: unknown): string { return reason instanceof Error ? reason.message : 'The request could not be completed.'; }
 
 const rootElement = document.getElementById('app');
-if (rootElement) {
-    createRoot(rootElement).render(<App />);
-}
+if (rootElement) createRoot(rootElement).render(<App/>);

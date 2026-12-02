@@ -26,6 +26,7 @@ export type User = {
     account_type: 'staff' | 'organization';
     status: string;
     role: string;
+    organizations?: Array<{ id: string; name: string; role: 'owner' | 'admin' | 'member' }>;
 };
 
 export type PaginatedResponse<T> = ApiResponse<T[]> & {
