@@ -100,6 +100,88 @@ class CampaignApiTest extends TestCase
         $this->actingAs($user)->getJson('/api/v1/organization/campaigns/'.$campaign->id)->assertOk();
     }
 
+    public function test_campaign_contacts_support_search_status_and_pagination_filters(): void
+    {
+        [$user, $organization, $campaign] = $this->campaignFixture();
+        $campaign->contacts()->create([
+            'organization_id' => $organization->id,
+            'phone_e164' => '+14155552671',
+            'name' => 'Jordan Turner',
+            'status' => 'ended',
+            'attempts' => 1,
+            'total_duration_seconds' => 42,
+        ]);
+        $campaign->contacts()->create([
+            'organization_id' => $organization->id,
+            'phone_e164' => '+14155552672',
+            'name' => 'Avery Adler',
+            'status' => 'pending',
+        ]);
+        $campaign->contacts()->create([
+            'organization_id' => $organization->id,
+            'phone_e164' => '+14155552673',
+            'name' => 'Jordan Smith',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/organization/campaigns/'.$campaign->id.'/contacts?search=Jordan&status=pending&per_page=1&sort_by=duration_seconds')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.name', 'Jordan Smith');
+
+        $this->getJson('/api/v1/organization/campaigns/'.$campaign->id.'/contacts?search=52671')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.phone_e164', '+14155552671');
+
+        $this->getJson('/api/v1/organization/campaigns/'.$campaign->id.'/contacts?status=unknown')
+            ->assertUnprocessable();
+    }
+
+    public function test_campaign_progress_includes_activity_from_persisted_call_attempts(): void
+    {
+        [$user, $organization, $campaign] = $this->campaignFixture();
+        $startedAt = now()->subMinutes(2)->startOfSecond();
+        $callStartedAt = $startedAt->copy()->addSeconds(10);
+        $endedAt = now()->subMinute()->startOfSecond();
+        $campaign->update(['status' => 'completed', 'started_at' => $startedAt]);
+        $contact = $campaign->contacts()->create([
+            'organization_id' => $organization->id,
+            'phone_e164' => '+14155552671',
+            'name' => 'Jordan Turner',
+            'status' => 'ended',
+            'attempts' => 1,
+            'last_attempt_at' => $callStartedAt,
+            'completed_at' => $endedAt,
+        ]);
+        $call = Call::query()->create([
+            'organization_id' => $organization->id,
+            'agent_id' => $campaign->agent_id,
+            'campaign_id' => $campaign->id,
+            'campaign_contact_id' => $contact->id,
+            'attempt_number' => 1,
+            'direction' => 'outbound',
+            'status' => 'ended',
+            'from_phone_e164' => '+14155550000',
+            'to_phone_e164' => $contact->phone_e164,
+            'started_at' => $callStartedAt,
+            'ended_at' => $endedAt,
+        ]);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/organization/campaigns/'.$campaign->id.'/progress')
+            ->assertOk()
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.by_status.ended', 1)
+            ->assertJsonPath('data.active_contacts', [])
+            ->assertJsonPath('data.recent_activity.0.id', $call->id.':outcome')
+            ->assertJsonPath('data.recent_activity.0.type', 'outcome_recorded')
+            ->assertJsonPath('data.recent_activity.0.outcome', 'ended')
+            ->assertJsonPath('data.recent_activity.1.id', $call->id.':started')
+            ->assertJsonPath('data.recent_activity.2.type', 'campaign_started');
+    }
+
     public function test_fake_dialer_bills_answered_attempt_once_and_completes_campaign(): void
     {
         [$user, $organization, $campaign] = $this->campaignFixture();

@@ -24,11 +24,26 @@ export type FinancialAdjustment = {
 export type Wallet = { balance_credits: number; credits_purchased: number; credits_used: number };
 export type WalletTransaction = { id: string; type: string; credits_delta: number; balance_after: number; created_at: string };
 export type PhoneNumber = { id: string; phone_e164: string; label: string | null; direction: string; status: string };
-export type CampaignContact = { id: string; phone_e164: string; name: string | null; status: string; attempts: number; duration_seconds: number; last_failure_reason: string | null };
+export type CampaignContact = { id: string; phone_e164: string; name: string | null; status: string; attempts: number; duration_seconds: number; last_failure_reason: string | null; last_attempt_at: string | null; completed_at: string | null };
+export type CampaignActivityEvent = {
+    id: string;
+    type: 'campaign_started' | 'dialing_started' | 'outcome_recorded';
+    occurred_at: string;
+    contact_id: string | null;
+    contact_name: string | null;
+    phone_e164: string | null;
+    attempt: number | null;
+    outcome: string | null;
+};
 export type CampaignDetail = Campaign & { description: string | null; outbound_number: string | null; import_summary?: { accepted_count?: number; rejected_count?: number; rejected_rows?: Array<{ row: number; phone: string | null; reason: string }> } };
 export type GatewaySettings = { provider: string; environment: 'test' | 'live'; publishable_key: string | null; key_last_four: string | null; is_active: boolean; has_secret_key: boolean; has_webhook_secret: boolean };
 export type OrganizationSummary = { organization: Organization; agents: Agent[]; wallet: { balance_credits: number; transactions: WalletTransaction[] } | null };
-export type CampaignProgress = { total: number; by_status: Record<string, number> };
+export type CampaignProgress = {
+    total: number;
+    by_status: Record<string, number>;
+    active_contacts: Array<Pick<CampaignContact, 'id' | 'phone_e164' | 'name' | 'status' | 'attempts' | 'last_attempt_at'>>;
+    recent_activity: CampaignActivityEvent[];
+};
 export type CampaignImportResult = { accepted_count: number; rejected_count: number; rejected_rows: Array<{ row: number; phone: string | null; reason: string }> };
 export type OrganizationMember = { id: string; name: string; email: string; role: string; status: string; membership_status: string };
 export type OrganizationInvitation = { id: string; email: string; role: string; expires_at: string; created_at: string };

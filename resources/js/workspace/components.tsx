@@ -1,41 +1,260 @@
 import * as React from 'react';
 import { Fragment } from 'react';
 import { DayPicker, type DateRange } from '@daypicker/react';
+import * as RadixPopover from '@radix-ui/react-popover';
+import * as RadixSelect from '@radix-ui/react-select';
+import {
+    ArrowUpDown,
+    Bot,
+    Building2,
+    CalendarDays,
+    ChevronDown,
+    ChevronRight,
+    ChartNoAxesCombined,
+    Check,
+    ChevronLeft,
+    ClipboardList,
+    Clock,
+    CreditCard,
+    Download,
+    Eye,
+    LayoutDashboard,
+    ListFilter,
+    LogOut,
+    LoaderCircle,
+    Pause,
+    Package,
+    Pencil,
+    Phone,
+    PhoneCall,
+    PhoneMissed,
+    PhoneOff,
+    Play,
+    Plus,
+    Radio,
+    Send,
+    SlidersHorizontal,
+    CircleStop,
+    Trash2,
+    TriangleAlert,
+    Wallet,
+    UsersRound,
+    X,
+    type LucideIcon,
+} from 'lucide-react';
 import type { IconName } from './types';
 
 export const inputClass = 'cf-input';
 export const buttonClass = 'cf-button cf-button--primary';
 export const secondaryButton = 'cf-button cf-button--secondary';
 
-const iconPaths: Record<IconName, string[]> = {
-    overview: ['M3 3h8v8H3z', 'M13 3h8v5h-8z', 'M13 10h8v11h-8z', 'M3 13h8v8H3z'],
-    organizations: ['M3 21h18', 'M5 21V5l7-2v18', 'M19 21V9l-7-2', 'M8 7h1', 'M8 11h1', 'M8 15h1', 'M15 12h1', 'M15 16h1'],
-    agents: ['M12 3v3', 'M8 5v6', 'M16 5v6', 'M4 8v3a8 8 0 0 0 16 0V8', 'M12 19v2', 'M8 21h8'],
-    packages: ['m12 3 9 5-9 5-9-5 9-5Z', 'm3 8 9 5 9-5', 'M3 8v9l9 5 9-5V8', 'M12 13v9'],
-    payments: ['M3 5h18v14H3z', 'M3 9h18', 'M7 15h4'],
-    gateway: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M2 14h4', 'M10 8h4', 'M18 16h4'],
-    finance: ['M3 3v18h18', 'm7 14 4-4 4 3 6-7'],
-    campaigns: ['M22 2 11 13', 'M22 2 15 22l-4-9-9-4 20-7Z'],
-    wallet: ['M3 6.5A2.5 2.5 0 0 1 5.5 4H21v16H5.5A2.5 2.5 0 0 1 3 17.5z', 'M3 7h18', 'M16 13h2'],
-    audit: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6', 'M8 13h8', 'M8 17h8'],
-    logout: ['M10 17l5-5-5-5', 'M15 12H3', 'M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6'],
-    close: ['m18 6-12 12', 'm6 6 12 12'],
-    previous: ['m15 18-6-6 6-6'],
-    next: ['m9 18 6-6-6-6'],
-    alert: ['M12 9v4', 'M12 17h.01', 'M10.3 3.9 1.8 18.2A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z'],
-    check: ['m5 12 4 4L19 6'],
-    view: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
-    edit: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z'],
-    delete: ['M3 6h18', 'M8 6V4h8v2', 'm19 6-1 14H6L5 6', 'M10 11v5', 'M14 11v5'],
-    export: ['M12 3v12', 'm7 10 5 5 5-5', 'M5 21h14'],
-    sort: ['M8 7h12', 'M8 12h9', 'M8 17h6', 'm3 7 2-2 2 2', 'M5 5v14'],
-    calendar: ['M8 2v4', 'M16 2v4', 'M3 10h18', 'M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z'],
-    plus: ['M12 5v14', 'M5 12h14'],
-    filter: ['M4 6h16', 'M7 12h10', 'M10 18h4'],
+const icons: Record<IconName, LucideIcon> = {
+    overview: LayoutDashboard,
+    organizations: Building2,
+    agents: Bot,
+    packages: Package,
+    payments: CreditCard,
+    gateway: SlidersHorizontal,
+    finance: ChartNoAxesCombined,
+    campaigns: Send,
+    wallet: Wallet,
+    audit: ClipboardList,
+    logout: LogOut,
+    close: X,
+    previous: ChevronLeft,
+    next: ChevronRight,
+    chevronRight: ChevronRight,
+    alert: TriangleAlert,
+    check: Check,
+    view: Eye,
+    edit: Pencil,
+    delete: Trash2,
+    export: Download,
+    sort: ArrowUpDown,
+    calendar: CalendarDays,
+    plus: Plus,
+    filter: ListFilter,
+    phone: Phone,
+    phoneCall: PhoneCall,
+    loader: LoaderCircle,
+    queue: Radio,
+    pause: Pause,
+    play: Play,
+    stop: CircleStop,
+    users: UsersRound,
+    clock: Clock,
+    declined: PhoneOff,
+    unanswered: PhoneMissed,
 };
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
-    return <svg aria-hidden="true" className="cf-icon" fill="none" height={size} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" viewBox="0 0 24 24" width={size}>{iconPaths[name].map((path) => <path d={path} key={path}/>)}</svg>;
+    const IconComponent = icons[name];
+    return <IconComponent aria-hidden="true" className="cf-icon" size={size} strokeWidth={1.7}/>;
+}
+
+export function ToggleSwitch({ checked, label, onChange, className = '' }: { checked: boolean; label: string; onChange: (checked: boolean) => void; className?: string }) {
+    return <label className={`cf-uiverse-switch ${className}`}>
+        <input aria-checked={checked} checked={checked} onChange={(event) => onChange(event.target.checked)} role="switch" type="checkbox"/>
+        <span aria-hidden="true" className="cf-uiverse-switch__slider"/>
+        <span className="cf-uiverse-switch__label">{label}</span>
+    </label>;
+}
+
+const emptyOptionValue = '__call_force_empty_option__';
+
+type NativeOptionProps = React.OptionHTMLAttributes<HTMLOptionElement> & { children?: React.ReactNode };
+
+function optionLabel(children: React.ReactNode): string {
+    return React.Children.toArray(children).map((child) => typeof child === 'string' || typeof child === 'number' ? String(child) : '').join('').trim();
+}
+
+function selectItems(children: React.ReactNode): React.ReactNode[] {
+    return React.Children.toArray(children).flatMap((child) => {
+        if (!React.isValidElement(child)) return [];
+        if (child.type === 'option') {
+            const props = child.props as NativeOptionProps;
+            const label = optionLabel(props.children);
+            const value = props.value === undefined ? label : String(props.value);
+
+            return [<RadixSelect.Item className="cf-select-item" disabled={props.disabled} key={child.key ?? value} value={value === '' ? emptyOptionValue : value}><RadixSelect.ItemText>{props.children}</RadixSelect.ItemText><RadixSelect.ItemIndicator className="cf-select-item__check"><Check aria-hidden="true" size={14}/></RadixSelect.ItemIndicator></RadixSelect.Item>];
+        }
+        if (child.type === 'optgroup') {
+            const props = child.props as React.OptgroupHTMLAttributes<HTMLOptGroupElement> & { children?: React.ReactNode };
+            return [<RadixSelect.Group key={child.key}><RadixSelect.Label className="cf-select-label">{props.label}</RadixSelect.Label>{selectItems(props.children)}</RadixSelect.Group>];
+        }
+        return [];
+    });
+}
+
+export function Select({ children, value, onValueChange, className = '', placeholder, disabled = false, required = false, name, id, 'aria-label': ariaLabel }: {
+    children: React.ReactNode;
+    value: string | number;
+    onValueChange: (value: string) => void;
+    className?: string;
+    placeholder?: string;
+    disabled?: boolean;
+    required?: boolean;
+    name?: string;
+    id?: string;
+    'aria-label'?: string;
+}) {
+    const [portalContainer, setPortalContainer] = React.useState<HTMLElement>();
+    const triggerRef = React.useRef<HTMLButtonElement>(null);
+    const options = React.Children.toArray(children);
+    const emptyOption = options.find((child) => React.isValidElement(child) && child.type === 'option' && (child.props as NativeOptionProps).value === '');
+    const emptyLabel = emptyOption && React.isValidElement(emptyOption) ? optionLabel((emptyOption.props as NativeOptionProps).children) : undefined;
+
+    return <RadixSelect.Root disabled={disabled} name={name} onOpenChange={(nextOpen) => { if (nextOpen) setPortalContainer(triggerRef.current?.closest('dialog') ?? document.body); }} onValueChange={(nextValue) => onValueChange(nextValue === emptyOptionValue ? '' : nextValue)} required={required} value={String(value) === '' ? undefined : String(value)}>
+        <RadixSelect.Trigger aria-label={ariaLabel} className={`cf-input cf-select-trigger ${className}`} id={id} ref={triggerRef}>
+            <RadixSelect.Value placeholder={placeholder ?? emptyLabel ?? 'Select an option'}/><RadixSelect.Icon aria-hidden="true" className="cf-select-trigger__icon"><ChevronDown size={16}/></RadixSelect.Icon>
+        </RadixSelect.Trigger>
+        <RadixSelect.Portal container={portalContainer}>
+            <RadixSelect.Content className="cf-select-content" position="popper" sideOffset={4}>
+                <RadixSelect.ScrollUpButton aria-label="Scroll options up" className="cf-select-scroll"><ChevronDown size={14}/></RadixSelect.ScrollUpButton>
+                <RadixSelect.Viewport className="cf-select-viewport">{selectItems(children)}</RadixSelect.Viewport>
+                <RadixSelect.ScrollDownButton aria-label="Scroll options down" className="cf-select-scroll"><ChevronDown size={14}/></RadixSelect.ScrollDownButton>
+            </RadixSelect.Content>
+        </RadixSelect.Portal>
+    </RadixSelect.Root>;
+}
+
+export type SearchableOption = { value: string; label: string; disabled?: boolean };
+
+export function SearchableSelect({ options, value, onValueChange, onSearchChange, filterLocally = true, placeholder = 'Select an option', searchPlaceholder = 'Search options…', disabled = false, loading = false, error, noOptionsText = 'No matching options.', clearable = false, required = false, name, className = '', selectedOption, 'aria-label': ariaLabel }: {
+    options: SearchableOption[];
+    value: string;
+    onValueChange: (value: string) => void;
+    onSearchChange?: (query: string) => void;
+    filterLocally?: boolean;
+    placeholder?: string;
+    searchPlaceholder?: string;
+    disabled?: boolean;
+    loading?: boolean;
+    error?: string;
+    noOptionsText?: string;
+    clearable?: boolean;
+    required?: boolean;
+    name?: string;
+    className?: string;
+    selectedOption?: SearchableOption;
+    'aria-label'?: string;
+}) {
+    const [open, setOpen] = React.useState(false);
+    const [query, setQuery] = React.useState('');
+    const [activeIndex, setActiveIndex] = React.useState(0);
+    const searchRef = React.useRef<HTMLInputElement>(null);
+    const triggerRef = React.useRef<HTMLButtonElement>(null);
+    const [portalContainer, setPortalContainer] = React.useState<HTMLElement>();
+    const popoverId = React.useId();
+    const availableOptions = selectedOption && !options.some((option) => option.value === selectedOption.value) ? [selectedOption, ...options] : options;
+    const filtered = filterLocally ? availableOptions.filter((option) => option.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : availableOptions;
+    const selected = availableOptions.find((option) => option.value === value);
+
+    React.useEffect(() => { setActiveIndex(0); onSearchChange?.(query); }, [query, onSearchChange]);
+    const close = (): void => { setOpen(false); setQuery(''); };
+    const choose = (option: SearchableOption): void => {
+        if (option.disabled) return;
+        onValueChange(option.value);
+        close();
+    };
+    const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+        if (event.key === 'ArrowDown') { event.preventDefault(); setActiveIndex((index) => Math.min(index + 1, filtered.length - 1)); }
+        if (event.key === 'ArrowUp') { event.preventDefault(); setActiveIndex((index) => Math.max(index - 1, 0)); }
+        if (event.key === 'Enter' && filtered[activeIndex]) { event.preventDefault(); choose(filtered[activeIndex]); }
+        if (event.key === 'Escape') { event.preventDefault(); close(); }
+    };
+
+    return <div className="cf-search-select">
+        {required && <input aria-hidden="true" className="cf-search-select__form-value" disabled={disabled} onChange={() => undefined} onInvalid={(event) => { event.preventDefault(); triggerRef.current?.focus(); }} required tabIndex={-1} value={value}/>}
+        {name && <input className="cf-search-select__form-value" disabled={disabled} name={name} readOnly tabIndex={-1} value={value}/>}
+        <RadixPopover.Root onOpenChange={(nextOpen) => { if (nextOpen) setPortalContainer(triggerRef.current?.closest('dialog') ?? document.body); setOpen(nextOpen); if (!nextOpen) setQuery(''); }} open={open}>
+            <RadixPopover.Trigger asChild><button aria-controls={popoverId} aria-expanded={open} aria-haspopup="listbox" aria-label={ariaLabel} aria-required={required} className={`cf-input cf-select-trigger cf-search-select__trigger ${className}`} disabled={disabled} ref={triggerRef} role="combobox" type="button"><span className={selected ? '' : 'cf-search-select__placeholder'}>{selected?.label ?? placeholder}</span><ChevronDown aria-hidden="true" className="cf-select-trigger__icon" size={16}/></button></RadixPopover.Trigger>
+            <RadixPopover.Portal container={portalContainer}>
+                <RadixPopover.Content align="start" className="cf-search-select__content" onOpenAutoFocus={(event) => { event.preventDefault(); searchRef.current?.focus(); }} sideOffset={4}>
+                    <input aria-activedescendant={filtered[activeIndex] ? `${popoverId}-option-${activeIndex}` : undefined} aria-controls={popoverId} aria-label={searchPlaceholder} autoComplete="off" className="cf-search-select__search" onChange={(event) => setQuery(event.target.value)} onKeyDown={handleSearchKeyDown} placeholder={searchPlaceholder} ref={searchRef} role="searchbox" value={query}/>
+                    <div aria-label={ariaLabel ?? 'Options'} className="cf-search-select__options" id={popoverId} role="listbox">
+                        {loading ? <p className="cf-search-select__message" role="status">Loading options…</p> : error ? <p className="cf-search-select__message is-error" role="alert">{error}</p> : filtered.length ? filtered.map((option, index) => <button aria-selected={option.value === value} className={`cf-search-select__option ${index === activeIndex ? 'is-active' : ''}`} disabled={option.disabled} id={`${popoverId}-option-${index}`} key={option.value} onClick={() => choose(option)} onMouseMove={() => setActiveIndex(index)} role="option" type="button">{option.label}{option.value === value && <Check aria-hidden="true" size={14}/>}</button>) : <p className="cf-search-select__message">{noOptionsText}</p>}
+                    </div>
+                </RadixPopover.Content>
+            </RadixPopover.Portal>
+        </RadixPopover.Root>
+        {clearable && value && <button aria-label="Clear selection" className="cf-search-select__clear" disabled={disabled} onClick={() => onValueChange('')} type="button"><X size={14}/></button>}
+    </div>;
+}
+
+export function AsyncSelect({ loadOptions, debounceMs = 250, ...props }: Omit<React.ComponentProps<typeof SearchableSelect>, 'options' | 'loading' | 'error' | 'onSearchChange' | 'filterLocally'> & {
+    loadOptions: (query: string) => Promise<SearchableOption[]>;
+    debounceMs?: number;
+}) {
+    const [query, setQuery] = React.useState('');
+    const [options, setOptions] = React.useState<SearchableOption[]>([]);
+    const [loading, setLoading] = React.useState(true);
+    const [error, setError] = React.useState('');
+    const requestId = React.useRef(0);
+    const loadOptionsRef = React.useRef(loadOptions);
+    loadOptionsRef.current = loadOptions;
+
+    React.useEffect(() => {
+        const request = ++requestId.current;
+        const timer = window.setTimeout(() => {
+            setLoading(true);
+            setError('');
+            void loadOptionsRef.current(query).then((results) => {
+                if (request === requestId.current) setOptions(results);
+            }).catch((reason: unknown) => {
+                if (request === requestId.current) setError(reason instanceof Error ? reason.message : 'Options could not be loaded.');
+            }).finally(() => {
+                if (request === requestId.current) setLoading(false);
+            });
+        }, debounceMs);
+
+        return () => {
+            window.clearTimeout(timer);
+            requestId.current += 1;
+        };
+    }, [query, debounceMs]);
+
+    return <SearchableSelect {...props} error={error} filterLocally={false} loading={loading} onSearchChange={setQuery} options={options}/>;
 }
 
 export function Heading({ title, detail, action }: { title: string; detail?: string; action?: React.ReactNode }) {
@@ -50,7 +269,10 @@ export function AccessibleDialog({ open, onClose, title, description, className 
     React.useEffect(() => {
         const dialog = dialogRef.current;
         if (!dialog) return;
-        if (open && !dialog.open) dialog.showModal();
+        if (open && !dialog.open) {
+            dialog.showModal();
+            dialog.querySelector<HTMLElement>('.cf-dialog__body')?.scrollTo(0, 0);
+        }
         if (!open && dialog.open) dialog.close();
         return () => { if (dialog.open) dialog.close(); };
     }, [open]);
@@ -97,23 +319,47 @@ export function ExportDialogButton({ label = 'Export CSV', title, scope, filters
     </AccessibleDialog></>;
 }
 
-export function DateRangeFilter({ label, from, to, onChange }: { label: string; from: string; to: string; onChange: (from: string, to: string) => void }) {
+export function DateRangePicker({ label, from, to, onChange, minDate, maxDate, disabledDates = [], dateFormat = 'DD/MM/YYYY' }: { label: string; from: string; to: string; onChange: (from: string, to: string) => void; minDate?: Date; maxDate?: Date; disabledDates?: Date[]; dateFormat?: 'DD/MM/YYYY' | 'YYYY-MM-DD' }) {
     const [open, setOpen] = React.useState(false);
     const [range, setRange] = React.useState<DateRange | undefined>();
+    const [month, setMonth] = React.useState(() => new Date());
     const panelId = React.useId();
-    const toDate = (value: string) => value ? new Date(`${value}T00:00:00`) : undefined;
+    const toDate = (value: string) => {
+        if (!value) return undefined;
+        const [year, month, day] = value.split('-').map(Number);
+        return new Date(year, month - 1, day);
+    };
     const dateValue = (date?: Date) => date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` : '';
-    const labelValue = from || to ? `${from || 'Start'} – ${to || 'End'}` : 'Any date';
+    const formatValue = (value: string) => {
+        if (!value) return '';
+        const [year, month, day] = value.split('-');
+        return dateFormat === 'DD/MM/YYYY' ? `${day}/${month}/${year}` : value;
+    };
+    const labelValue = from || to ? `${formatValue(from) || 'Start'} – ${formatValue(to) || 'End'}` : 'Any date';
+    const disabledMatchers = [...(minDate ? [{ before: minDate }] : []), ...(maxDate ? [{ after: maxDate }] : []), ...disabledDates];
     const preset = (type: 'week' | 'month' | 'this_month') => {
         const end = new Date();
+        end.setHours(0, 0, 0, 0);
         const start = new Date(end);
         if (type === 'week') start.setDate(start.getDate() - 6);
         if (type === 'month') start.setDate(start.getDate() - 29);
         if (type === 'this_month') start.setDate(1);
         setRange({ from: start, to: end });
+        setMonth(end);
     };
-    return <div className="cf-date-filter"><span className="text-xs font-semibold text-slate-600">{label}</span><button aria-controls={panelId} aria-expanded={open} className="cf-date-filter__summary" onClick={() => { setRange({ from: toDate(from), to: toDate(to) }); setOpen(!open); }} type="button"><span>{labelValue}</span><Icon name="calendar" size={16}/></button>{open && <div className="cf-date-filter__panel" id={panelId} onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }} role="dialog" aria-label={`${label} date range`}><div className="cf-date-filter__presets"><button onClick={() => preset('week')} type="button">Last 7 days</button><button onClick={() => preset('month')} type="button">Last 30 days</button><button onClick={() => preset('this_month')} type="button">This month</button></div><DayPicker mode="range" resetOnSelect onSelect={setRange} selected={range}/><div className="cf-date-filter__footer"><button className={secondaryButton} onClick={() => { setRange(undefined); onChange('', ''); setOpen(false); }} type="button">Clear</button><button className={buttonClass} onClick={() => { onChange(dateValue(range?.from), dateValue(range?.to)); setOpen(false); }} type="button">Apply range</button></div></div>}</div>;
+    const changeYear = (amount: number): void => setMonth((current) => new Date(current.getFullYear() + amount, current.getMonth(), 1));
+    return <div className="cf-date-filter"><span className="cf-date-filter__label">{label}</span><RadixPopover.Root onOpenChange={(nextOpen) => { if (nextOpen) { const start = toDate(from); setRange({ from: start, to: toDate(to) }); setMonth(start ?? new Date()); } setOpen(nextOpen); }} open={open}>
+        <RadixPopover.Trigger aria-controls={panelId} aria-expanded={open} aria-label={`${label}: ${labelValue}`} className="cf-date-filter__summary" type="button"><span>{labelValue}</span><Icon name="calendar" size={16}/></RadixPopover.Trigger>
+        <RadixPopover.Portal><RadixPopover.Content align="start" aria-label={`${label} date range`} className="cf-date-filter__panel" collisionPadding={8} id={panelId} onEscapeKeyDown={() => setOpen(false)} sideOffset={6}>
+            <div className="cf-date-filter__presets"><button onClick={() => preset('week')} type="button">Last 7 days</button><button onClick={() => preset('month')} type="button">Last 30 days</button><button onClick={() => preset('this_month')} type="button">This month</button></div>
+            <div className="cf-date-filter__year"><button aria-label="Previous year" className="cf-date-filter__year-button" disabled={Boolean(minDate && month.getFullYear() <= minDate.getFullYear())} onClick={() => changeYear(-1)} type="button"><Icon name="previous" size={14}/></button><span>{month.getFullYear()}</span><button aria-label="Next year" className="cf-date-filter__year-button" disabled={Boolean(maxDate && month.getFullYear() >= maxDate.getFullYear())} onClick={() => changeYear(1)} type="button"><Icon name="next" size={14}/></button></div>
+            <DayPicker captionLayout="label" disabled={disabledMatchers.length ? disabledMatchers : undefined} endMonth={maxDate} mode="range" month={month} onMonthChange={setMonth} onSelect={setRange} selected={range} startMonth={minDate}/>
+            <div className="cf-date-filter__footer"><button className={secondaryButton} onClick={() => { setRange(undefined); onChange('', ''); setOpen(false); }} type="button">Clear</button><button className={buttonClass} disabled={!range?.from} onClick={() => { onChange(dateValue(range?.from), dateValue(range?.to)); setOpen(false); }} type="button">Apply range</button></div>
+        </RadixPopover.Content></RadixPopover.Portal>
+    </RadixPopover.Root></div>;
 }
+
+export const DateRangeFilter = DateRangePicker;
 
 export function SortButton({ label, column, sortBy, sortDirection, onSort }: { label: string; column: string; sortBy: string; sortDirection: 'asc' | 'desc'; onSort: (column: string) => void }) {
     const active = sortBy === column;
@@ -132,7 +378,7 @@ export function Loading({ busy, empty }: { busy: boolean; empty: boolean }) {
 }
 
 export function Pager({ page, lastPage, perPage = 10, setPage, setPerPage }: { page: number; lastPage: number; perPage?: number; setPage: (page: number) => void; setPerPage?: (perPage: number) => void }) {
-    return <div className="cf-pager"><span>Page <strong>{page}</strong> of {Math.max(1, lastPage)}</span>{setPerPage && <label className="cf-pager__size">Rows per page<select aria-label="Rows per page" className="cf-input" onChange={(event) => setPerPage(Number(event.target.value))} value={perPage}>{[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>}<div><button aria-label="Previous page" className="cf-page-control" disabled={page <= 1} onClick={() => setPage(page - 1)} type="button"><Icon name="previous"/></button><button aria-label="Next page" className="cf-page-control" disabled={page >= lastPage} onClick={() => setPage(page + 1)} type="button"><Icon name="next"/></button></div></div>;
+    return <div className="cf-pager"><span>Page <strong>{page}</strong> of {Math.max(1, lastPage)}</span>{setPerPage && <label className="cf-pager__size">Rows per page<Select aria-label="Rows per page" className="cf-input" onValueChange={(value) => setPerPage(Number(value))} value={perPage}>{[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</Select></label>}<div><button aria-label="Previous page" className="cf-page-control" disabled={page <= 1} onClick={() => setPage(page - 1)} type="button"><Icon name="previous"/></button><button aria-label="Next page" className="cf-page-control" disabled={page >= lastPage} onClick={() => setPage(page + 1)} type="button"><Icon name="next"/></button></div></div>;
 }
 
 export function message(reason: unknown): string { return reason instanceof Error ? reason.message : 'The request could not be completed.'; }

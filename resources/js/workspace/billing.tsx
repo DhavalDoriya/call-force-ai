@@ -80,10 +80,10 @@ export function PackagesPage({ notify }: SectionProps) {
         <Common.Heading action={view === 'packages' ? <button className={Common.buttonClass} onClick={() => openForm()} type="button"><Common.Icon name="plus" size={16}/>New package</button> : <Common.ExportDialogButton filters={purchaseFilters} onDownload={() => void workspaceApi.exportPayments({ status: paymentStatus, from, to }).catch((reason) => setError(Common.message(reason)))} recordCount={paymentTotal} scope="Payment history" title="Export purchase history"/>} detail="Manage credit offers and review customer purchases." title="Packages & purchases"/>
         <div aria-label="Package and purchase views" className="cf-status-tabs" role="tablist"><button aria-selected={view === 'packages'} onClick={() => setView('packages')} role="tab" type="button">Packages <span>({packageTotal})</span></button><button aria-selected={view === 'purchases'} onClick={() => setView('purchases')} role="tab" type="button">Purchase history <span>({paymentTotal})</span></button></div>
         <Common.ErrorText error={error}/>
-        {view === 'packages' ? <><Common.DataTable busy={busy} empty={!packages.length} headings={[<Common.SortButton column="name" label="Package" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, <Common.SortButton column="price_minor" label="Price" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, <Common.SortButton column="credits" label="Credits" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, <Common.SortButton column="status" label="Status" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, 'Actions']}><>{packages.map((item) => <tr key={item.id}><td>{item.name}<span className="block text-xs text-slate-500">{item.code}</span></td><td>{Common.money(item.price_minor, item.currency)}</td><td>{new Intl.NumberFormat().format(item.credits)}</td><td><Common.StatusBadge value={item.status}/></td><td><button aria-label={`Edit ${item.name}`} className="cf-icon-action" onClick={() => openForm(item)} title="Edit package" type="button"><Common.Icon name="edit" size={16}/></button><Common.ConfirmActionButton ariaLabel={`Delete ${item.name}`} danger description={`Delete package ${item.name}? Purchase history will remain available.`} icon="delete" onConfirm={() => void workspaceApi.deletePackage(item.id).then(() => loadPackages()).catch((reason) => setError(Common.message(reason)))} title="Delete package"/></td></tr>)}</></Common.DataTable><Common.Pager page={packagePage} lastPage={packageLastPage} perPage={packagePerPage} setPage={(nextPage) => void loadPackages(nextPage)} setPerPage={(size) => { setPackagePerPage(size); setPackagePage(1); }}/></> : <><div className="cf-filter-row"><select aria-label="Payment status filter" className={Common.inputClass} onChange={(event) => setPaymentStatus(event.target.value)} value={paymentStatus}><option value="">All statuses</option>{['pending', 'paid', 'failed', 'refunded'].map((value) => <option key={value}>{value}</option>)}</select><Common.DateRangeFilter from={from} label="Payment date" onChange={(start, end) => { setFrom(start); setTo(end); }} to={to}/></div><Common.DataTable busy={busy} empty={!payments.length} headings={[<Common.SortButton column="package_name" label="Package" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="amount_minor" label="Amount" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="credits" label="Credits" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="status" label="Status" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="created_at" label="Date" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>]}><>{payments.map((payment) => <tr key={payment.id}><td>{payment.package_name}</td><td>{Common.money(payment.amount_minor, payment.currency)}</td><td>{payment.credits}</td><td><Common.StatusBadge value={payment.status}/></td><td>{new Date(payment.created_at).toLocaleDateString()}</td></tr>)}</></Common.DataTable><Common.Pager page={paymentPage} lastPage={paymentLastPage} perPage={paymentPerPage} setPage={(nextPage) => void loadPayments(nextPage)} setPerPage={(size) => { setPaymentPerPage(size); setPaymentPage(1); }}/></>}
+        {view === 'packages' ? <><Common.DataTable busy={busy} empty={!packages.length} headings={[<Common.SortButton column="name" label="Package" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, <Common.SortButton column="price_minor" label="Price" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, <Common.SortButton column="credits" label="Credits" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, <Common.SortButton column="status" label="Status" onSort={sortPackage} sortBy={packageSort} sortDirection={packageSortDirection}/>, 'Actions']}><>{packages.map((item) => <tr key={item.id}><td>{item.name}<span className="block text-xs text-slate-500">{item.code}</span></td><td>{Common.money(item.price_minor, item.currency)}</td><td>{new Intl.NumberFormat().format(item.credits)}</td><td><Common.StatusBadge value={item.status}/></td><td><button aria-label={`Edit ${item.name}`} className="cf-icon-action" onClick={() => openForm(item)} title="Edit package" type="button"><Common.Icon name="edit" size={16}/></button><Common.ConfirmActionButton ariaLabel={`Delete ${item.name}`} danger description={`Delete package ${item.name}? Purchase history will remain available.`} icon="delete" onConfirm={() => void workspaceApi.deletePackage(item.id).then(() => loadPackages()).catch((reason) => setError(Common.message(reason)))} title="Delete package"/></td></tr>)}</></Common.DataTable><Common.Pager page={packagePage} lastPage={packageLastPage} perPage={packagePerPage} setPage={(nextPage) => void loadPackages(nextPage)} setPerPage={(size) => { setPackagePerPage(size); setPackagePage(1); }}/></> : <><div className="cf-filter-row"><Common.Select aria-label="Payment status filter" className={Common.inputClass} onValueChange={(value) => setPaymentStatus(value)} value={paymentStatus}><option value="">All statuses</option>{['pending', 'paid', 'failed', 'refunded'].map((value) => <option key={value}>{value}</option>)}</Common.Select><Common.DateRangeFilter from={from} label="Payment date" onChange={(start, end) => { setFrom(start); setTo(end); }} to={to}/></div><Common.DataTable busy={busy} empty={!payments.length} headings={[<Common.SortButton column="package_name" label="Package" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="amount_minor" label="Amount" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="credits" label="Credits" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="status" label="Status" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>, <Common.SortButton column="created_at" label="Date" onSort={sortPayment} sortBy={paymentSort} sortDirection={paymentSortDirection}/>]}><>{payments.map((payment) => <tr key={payment.id}><td>{payment.package_name}</td><td>{Common.money(payment.amount_minor, payment.currency)}</td><td>{payment.credits}</td><td><Common.StatusBadge value={payment.status}/></td><td>{new Date(payment.created_at).toLocaleDateString()}</td></tr>)}</></Common.DataTable><Common.Pager page={paymentPage} lastPage={paymentLastPage} perPage={paymentPerPage} setPage={(nextPage) => void loadPayments(nextPage)} setPerPage={(size) => { setPaymentPerPage(size); setPaymentPage(1); }}/></>}
         <Common.AccessibleDialog description="Set the price, credits, validity, and visibility of this credit package." onClose={() => setFormOpen(false)} open={formOpen} title={editing ? 'Edit package' : 'New package'}>
             <Common.ConfirmingForm busy={busy} description={`${editing ? 'Save changes to' : 'Create'} package ${form.name || 'this package'}?`} onConfirm={() => void save()} title={editing ? 'Confirm package changes' : 'Confirm new package'}>
-                <div className="grid gap-3 sm:grid-cols-2">{[['code', 'Code'], ['name', 'Name'], ['price_minor', 'Price (minor units)'], ['currency', 'Currency'], ['credits', 'Credits'], ['validity_days', 'Validity (days)'], ['sort_order', 'Sort order']].map(([key, label]) => <label className="text-sm" key={key}>{label}<input autoComplete="off" className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, [key]: event.target.value })} required={key !== 'validity_days'} type={['price_minor', 'credits', 'validity_days', 'sort_order'].includes(key) ? 'number' : 'text'} value={form[key]}/></label>)}<label className="text-sm">Status<select className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, status: event.target.value })} value={form.status}><option>active</option><option>inactive</option></select></label><label className="text-sm sm:col-span-2">Description<textarea className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={3} value={form.description}/></label></div><div className="cf-dialog__actions"><button className={Common.secondaryButton} onClick={() => setFormOpen(false)} type="button">Cancel</button><button className={Common.buttonClass} disabled={busy} type="submit">Review package</button></div>
+                <div className="grid gap-3 sm:grid-cols-2">{[['code', 'Code'], ['name', 'Name'], ['price_minor', 'Price (minor units)'], ['currency', 'Currency'], ['credits', 'Credits'], ['validity_days', 'Validity (days)'], ['sort_order', 'Sort order']].map(([key, label]) => <label className="text-sm" key={key}>{label}<input autoComplete="off" className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, [key]: event.target.value })} required={key !== 'validity_days'} type={['price_minor', 'credits', 'validity_days', 'sort_order'].includes(key) ? 'number' : 'text'} value={form[key]}/></label>)}<label className="text-sm">Status<Common.Select className={`${Common.inputClass} mt-1`} onValueChange={(value) => setForm({ ...form, status: value })} value={form.status}><option>active</option><option>inactive</option></Common.Select></label><label className="text-sm sm:col-span-2">Description<textarea className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={3} value={form.description}/></label></div><div className="cf-dialog__actions"><button className={Common.secondaryButton} onClick={() => setFormOpen(false)} type="button">Cancel</button><button className={Common.buttonClass} disabled={busy} type="submit">Review package</button></div>
             </Common.ConfirmingForm>
         </Common.AccessibleDialog>
     </>;
@@ -126,7 +126,7 @@ export function PaymentsPage({ user, organizationId }: SectionProps) {
             action={admin && <Common.ExportDialogButton filters={exportFilters} onDownload={() => void workspaceApi.exportPayments({ status, organization, from, to, sort_by: sortBy, sort_dir: sortDirection }).catch((reason) => setError(Common.message(reason)))} scope="Payment history matching these filters" title="Export payment history"/>}/>
         <div className="cf-filter-row">
             {admin && <input aria-label="Search organization" className={Common.inputClass} onChange={(event) => setOrganization(event.target.value)} placeholder="Organization name, email or code" value={organization}/>}
-            <select aria-label="Payment status filter" className={Common.inputClass} onChange={(event) => setStatus(event.target.value)} value={status}><option value="">All statuses</option>{['pending', 'paid', 'failed', 'refunded'].map((value) => <option key={value}>{value}</option>)}</select>
+            <Common.Select aria-label="Payment status filter" className={Common.inputClass} onValueChange={(value) => setStatus(value)} value={status}><option value="">All statuses</option>{['pending', 'paid', 'failed', 'refunded'].map((value) => <option key={value}>{value}</option>)}</Common.Select>
             <Common.DateRangeFilter from={from} label="Payment date" onChange={(start, end) => { setFrom(start); setTo(end); }} to={to}/>
         </div>
         <Common.ErrorText error={error}/>
@@ -192,12 +192,12 @@ export function GatewayPage({ notify }: SectionProps) {
         <Common.ErrorText error={error}/>
         {testResult && <p className="cf-gateway-result" role="status"><Common.Icon name="check" size={17}/>{testResult}</p>}
         <form className="cf-gateway-form" onSubmit={(event) => { event.preventDefault(); setConfirmSave(true); }}>
-            <label className="text-sm">Provider<select className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, provider: event.target.value })} value={String(form.provider)}><option value="stripe">Stripe</option></select></label>
-            <label className="text-sm">Environment<select className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, environment: event.target.value })} value={String(form.environment)}><option value="test">Test</option><option value="live">Live</option></select></label>
+            <label className="text-sm">Provider<Common.Select className={`${Common.inputClass} mt-1`} onValueChange={(value) => setForm({ ...form, provider: value })} value={String(form.provider)}><option value="stripe">Stripe</option></Common.Select></label>
+            <label className="text-sm">Environment<Common.Select className={`${Common.inputClass} mt-1`} onValueChange={(value) => setForm({ ...form, environment: value })} value={String(form.environment)}><option value="test">Test</option><option value="live">Live</option></Common.Select></label>
             <label className="text-sm">Publishable key<input autoComplete="off" className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, publishable_key: event.target.value })} placeholder="pk_test_…" type="text" value={String(form.publishable_key ?? '')}/></label>
             <label className="text-sm">Secret key<input autoComplete="new-password" className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, secret_key: event.target.value })} placeholder={gateway?.has_secret_key ? 'Saved securely — enter to replace' : 'sk_test_…'} type="password" value={String(form.secret_key ?? '')}/></label>
             <label className="text-sm">Webhook secret<input autoComplete="new-password" className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, webhook_secret: event.target.value })} placeholder={gateway?.has_webhook_secret ? 'Saved securely — enter to replace' : 'whsec_…'} type="password" value={String(form.webhook_secret ?? '')}/></label>
-            <label className="cf-gateway-enable"><input checked={Boolean(form.is_active)} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} type="checkbox"/>Use this gateway for new checkouts</label>
+            <Common.ToggleSwitch checked={Boolean(form.is_active)} className="cf-gateway-enable" label="Use this gateway for new checkouts" onChange={(checked) => setForm({ ...form, is_active: checked })}/>
             <div className="cf-gateway-actions"><button className={Common.buttonClass} disabled={busy} type="submit"><Common.Icon name="check" size={16}/>{busy ? 'Saving…' : 'Update settings'}</button><button className={Common.secondaryButton} disabled={testing} onClick={() => void testConnection()} type="button"><Common.Icon name="gateway" size={16}/>{testing ? 'Testing…' : 'Test connection'}</button></div>
         </form>
         <Common.ConfirmationDialog description="Update the saved payment gateway settings? New checkout sessions will use the selected configuration when enabled." onCancel={() => setConfirmSave(false)} onConfirm={() => { setConfirmSave(false); void save(); }} open={confirmSave} title="Confirm gateway update" confirmLabel="Update settings" busy={busy}/>
@@ -205,9 +205,109 @@ export function GatewayPage({ notify }: SectionProps) {
 }
 
 export function WalletPage({ notify, organizationId }: SectionProps) {
-    const [wallet,setWallet]=React.useState<Wallet|null>(null); const [transactions,setTransactions]=React.useState<WalletTransaction[]>([]); const [packages,setPackages]=React.useState<Package[]>([]); const [payments,setPayments]=React.useState<Payment[]>([]); const [error,setError]=React.useState(''); const [busy,setBusy]=React.useState(false); const [transactionPage,setTransactionPage]=React.useState(1); const [transactionLastPage,setTransactionLastPage]=React.useState(1);
-    const [transactionPerPage,setTransactionPerPage]=React.useState(10); const [pendingPackage,setPendingPackage]=React.useState<Package|null>(null);
-    const load=React.useCallback(async(page=transactionPage)=>{setBusy(true);try{const [w,t,p,h]=await Promise.all([workspaceApi.wallet(organizationId),workspaceApi.walletTransactions(page,organizationId,{per_page:transactionPerPage}),workspaceApi.packages(),workspaceApi.payments(false,1,organizationId)]);setWallet(w.data);setTransactions(t.data);setTransactionPage(t.meta?.current_page??page);setTransactionLastPage(t.meta?.last_page??1);setPackages(p.data);setPayments(h.data);}catch(e){setError(Common.message(e));}finally{setBusy(false);}},[transactionPage,transactionPerPage,organizationId]);React.useEffect(()=>{void load();},[load]);
-    const checkout=async(item:Package)=>{setBusy(true);try{const idempotencyKey=crypto.randomUUID();const result=await workspaceApi.checkout(item.id,idempotencyKey,organizationId);notify('Checkout session created. Redirecting to Stripe test checkout.');window.location.assign(result.data.checkout_url);}catch(e){setError(Common.message(e));setBusy(false);}};
-    return <><Common.Heading title="Wallet & packages" detail="Buy credits and review organization balances."/><Common.ErrorText error={error}/><div className="mb-5 grid gap-3 sm:grid-cols-3">{[['Available credits',wallet?.balance_credits??'—'],['Purchased',wallet?.credits_purchased??'—'],['Used',wallet?.credits_used??'—']].map(([label,value])=><article className="rounded-xl border p-4" key={label}><p className="text-sm text-slate-500">{label}</p><strong className="mt-1 block text-2xl">{value}</strong></article>)}</div><h3 className="mb-2 font-semibold">Available packages</h3><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{packages.map(item=><article className="rounded-xl border p-4" key={item.id}><h4 className="font-semibold">{item.name}</h4><p className="text-sm text-slate-500">{item.description}</p><p className="my-2 text-lg font-semibold">{Common.money(item.price_minor,item.currency)} · {item.credits} credits</p><button className={Common.buttonClass} disabled={busy} onClick={()=>setPendingPackage(item)}>Buy package</button></article>)}</div><h3 className="mb-2 mt-6 font-semibold">Wallet transactions</h3><Common.DataTable busy={busy} empty={!transactions.length} headings={['Type','Credit change','Balance after','Date']}><>{transactions.map(tx=><tr key={tx.id}><td>{tx.type}</td><td>{tx.credits_delta}</td><td>{tx.balance_after}</td><td>{new Date(tx.created_at).toLocaleString()}</td></tr>)}</></Common.DataTable><Common.Pager page={transactionPage} lastPage={transactionLastPage} perPage={transactionPerPage} setPage={(next)=>void load(next)} setPerPage={(size)=>{setTransactionPerPage(size);setTransactionPage(1);}}/><h3 className="mb-2 mt-6 font-semibold">Payment history</h3><Common.DataTable busy={busy} empty={!payments.length} headings={['Package','Amount','Status','Date']}><>{payments.map(p=><tr key={p.id}><td>{p.package_name}</td><td>{Common.money(p.amount_minor,p.currency)}</td><td><Common.StatusBadge value={p.status}/></td><td>{new Date(p.created_at).toLocaleDateString()}</td></tr>)}</></Common.DataTable><Common.ConfirmationDialog description={pendingPackage ? `Continue to checkout for ${pendingPackage.name} at ${Common.money(pendingPackage.price_minor, pendingPackage.currency)}?` : ''} onCancel={()=>setPendingPackage(null)} onConfirm={()=>{if(pendingPackage)void checkout(pendingPackage);setPendingPackage(null);}} open={Boolean(pendingPackage)} title="Confirm package purchase" confirmLabel="Continue to checkout" busy={busy}/></>;
+    const [wallet, setWallet] = React.useState<Wallet | null>(null);
+    const [transactions, setTransactions] = React.useState<WalletTransaction[]>([]);
+    const [packages, setPackages] = React.useState<Package[]>([]);
+    const [payments, setPayments] = React.useState<Payment[]>([]);
+    const [error, setError] = React.useState('');
+    const [busy, setBusy] = React.useState(false);
+    const [transactionPage, setTransactionPage] = React.useState(1);
+    const [transactionLastPage, setTransactionLastPage] = React.useState(1);
+    const [transactionPerPage, setTransactionPerPage] = React.useState(10);
+    const [pendingPackage, setPendingPackage] = React.useState<Package | null>(null);
+    const [historyTab, setHistoryTab] = React.useState<'transactions' | 'payments'>('transactions');
+
+    const load = React.useCallback(async (page = transactionPage): Promise<void> => {
+        setBusy(true);
+        setError('');
+
+        try {
+            const [walletResponse, transactionResponse, packageResponse, paymentResponse] = await Promise.all([
+                workspaceApi.wallet(organizationId),
+                workspaceApi.walletTransactions(page, organizationId, { per_page: transactionPerPage }),
+                workspaceApi.packages(),
+                workspaceApi.payments(false, 1, organizationId),
+            ]);
+
+            setWallet(walletResponse.data);
+            setTransactions(transactionResponse.data);
+            setTransactionPage(transactionResponse.meta?.current_page ?? page);
+            setTransactionLastPage(transactionResponse.meta?.last_page ?? 1);
+            setPackages(packageResponse.data);
+            setPayments(paymentResponse.data);
+        } catch (reason) {
+            setError(Common.message(reason));
+        } finally {
+            setBusy(false);
+        }
+    }, [transactionPage, transactionPerPage, organizationId]);
+
+    React.useEffect(() => {
+        void load();
+    }, [load]);
+
+    const checkout = async (item: Package): Promise<void> => {
+        setBusy(true);
+
+        try {
+            const idempotencyKey = crypto.randomUUID();
+            const result = await workspaceApi.checkout(item.id, idempotencyKey, organizationId);
+            notify('Checkout session created. Redirecting to Stripe test checkout.');
+            window.location.assign(result.data.checkout_url);
+        } catch (reason) {
+            setError(Common.message(reason));
+            setBusy(false);
+        }
+    };
+
+    return <div className="cf-wallet-page">
+        <Common.Heading title="Wallet & packages" detail="Buy credits and review organization balances."/>
+        <Common.ErrorText error={error}/>
+
+        <section aria-label="Wallet balance summary" className="cf-wallet-summary">
+            <article className="cf-wallet-balance">
+                <span className="cf-wallet-eyebrow">Available balance</span>
+                <strong>{wallet?.balance_credits ?? '—'}</strong>
+                <span>credits ready to use</span>
+            </article>
+            <article className="cf-wallet-stat">
+                <span className="cf-wallet-stat__icon"><Common.Icon name="payments" size={17}/></span>
+                <div><span>Credits purchased</span><strong>{wallet?.credits_purchased ?? '—'}</strong></div>
+            </article>
+            <article className="cf-wallet-stat">
+                <span className="cf-wallet-stat__icon"><Common.Icon name="finance" size={17}/></span>
+                <div><span>Credits used</span><strong>{wallet?.credits_used ?? '—'}</strong></div>
+            </article>
+        </section>
+
+        <section aria-labelledby="wallet-packages-title" className="cf-wallet-section">
+            <div className="cf-wallet-section__heading">
+                <div><h3 id="wallet-packages-title">Available packages</h3><p>Choose a credit bundle to continue using your voice agents.</p></div>
+                <span>{packages.length} {packages.length === 1 ? 'package' : 'packages'}</span>
+            </div>
+            {packages.length > 0 ? <div className="cf-wallet-packages">
+                {packages.map((item) => <article className="cf-package-card" key={item.id}>
+                    <div className="cf-package-card__top"><div><h4>{item.name}</h4><p>{item.description || 'Credit package'}</p></div><span className="cf-package-card__credits"><Common.Icon name="packages" size={15}/>{new Intl.NumberFormat().format(item.credits)} credits</span></div>
+                    <div className="cf-package-card__price"><strong>{Common.money(item.price_minor, item.currency)}</strong><span>one-time purchase</span></div>
+                    <button className={`${Common.buttonClass} cf-package-card__buy`} disabled={busy} onClick={() => setPendingPackage(item)} type="button">Buy package</button>
+                </article>)}
+            </div> : <p className="cf-wallet-empty">No credit packages are currently available.</p>}
+        </section>
+
+        <div aria-label="Wallet history" className="cf-status-tabs cf-wallet-history-tabs" role="tablist">
+            <button aria-controls="wallet-transactions-panel" aria-selected={historyTab === 'transactions'} id="wallet-transactions-tab" onClick={() => setHistoryTab('transactions')} role="tab" type="button"><Common.Icon name="wallet" size={16}/>Wallet transactions</button>
+            <button aria-controls="wallet-payments-panel" aria-selected={historyTab === 'payments'} id="wallet-payments-tab" onClick={() => setHistoryTab('payments')} role="tab" type="button"><Common.Icon name="payments" size={16}/>Payment history</button>
+        </div>
+
+        {historyTab === 'transactions' ? <section aria-labelledby="wallet-transactions-tab" className="cf-wallet-section cf-wallet-history-panel" id="wallet-transactions-panel" role="tabpanel" tabIndex={0}>
+            <div className="cf-wallet-section__heading"><div><h3>Wallet transactions</h3><p>Credit changes and the balance after each transaction.</p></div></div>
+            <Common.DataTable busy={busy} empty={!transactions.length} headings={['Type', 'Credit change', 'Balance after', 'Date']}><>{transactions.map((transaction) => <tr key={transaction.id}><td>{transaction.type}</td><td>{transaction.credits_delta}</td><td>{transaction.balance_after}</td><td>{new Date(transaction.created_at).toLocaleString()}</td></tr>)}</></Common.DataTable>
+            <Common.Pager page={transactionPage} lastPage={transactionLastPage} perPage={transactionPerPage} setPage={(nextPage) => void load(nextPage)} setPerPage={(size) => { setTransactionPerPage(size); setTransactionPage(1); }}/>
+        </section> : <section aria-labelledby="wallet-payments-tab" className="cf-wallet-section cf-wallet-history-panel" id="wallet-payments-panel" role="tabpanel" tabIndex={0}>
+            <div className="cf-wallet-section__heading"><div><h3>Payment history</h3><p>Package purchases and payment status.</p></div></div>
+            <Common.DataTable busy={busy} empty={!payments.length} headings={['Package', 'Amount', 'Status', 'Date']}><>{payments.map((payment) => <tr key={payment.id}><td>{payment.package_name}</td><td>{Common.money(payment.amount_minor, payment.currency)}</td><td><Common.StatusBadge value={payment.status}/></td><td>{new Date(payment.created_at).toLocaleDateString()}</td></tr>)}</></Common.DataTable>
+        </section>}
+
+        <Common.ConfirmationDialog description={pendingPackage ? `Continue to checkout for ${pendingPackage.name} at ${Common.money(pendingPackage.price_minor, pendingPackage.currency)}?` : ''} onCancel={() => setPendingPackage(null)} onConfirm={() => { if (pendingPackage) void checkout(pendingPackage); setPendingPackage(null); }} open={Boolean(pendingPackage)} title="Confirm package purchase" confirmLabel="Continue to checkout" busy={busy}/>
+    </div>;
 }

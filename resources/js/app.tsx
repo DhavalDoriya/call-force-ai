@@ -117,17 +117,40 @@ function App() {
 }
 
 function LoginForm({ email, password, busy, error, onEmail, onPassword, onSubmit }: { email: string; password: string; busy: boolean; error: string; onEmail: (value: string) => void; onPassword: (value: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10 text-slate-900"><section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Sign in to your workspace</h1><p className="mt-2 text-sm text-slate-600">Use your staff or organization account.</p><form className="mt-8 space-y-5" onSubmit={onSubmit}><label className="block text-sm font-medium">Email address<input autoComplete="email" className={`${inputClass} mt-2`} onChange={(event) => onEmail(event.target.value)} required type="email" value={email}/></label><label className="block text-sm font-medium">Password<input autoComplete="current-password" className={`${inputClass} mt-2`} onChange={(event) => onPassword(event.target.value)} required type="password" value={password}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></section></main>;
+    return <main aria-labelledby="login-title" className="cf-login-page">
+        <section className="cf-login-card">
+            <div className="cf-login-card__topline"><Brand/><span>Operations console</span></div>
+            <div className="cf-login-card__intro">
+                <p className="cf-login-card__eyebrow">Welcome back</p>
+                <h1 id="login-title">Sign in to your workspace</h1>
+                <p>Use your staff or organization account to continue.</p>
+            </div>
+            <form className="cf-login-form" onSubmit={onSubmit}>
+                <label>Email address
+                    <input autoComplete="email" className={inputClass} name="email" onChange={(event) => onEmail(event.target.value)} required spellCheck={false} type="email" value={email}/>
+                </label>
+                <label>Password
+                    <input autoComplete="current-password" className={inputClass} name="password" onChange={(event) => onPassword(event.target.value)} required type="password" value={password}/>
+                </label>
+                <ErrorMessage error={error}/>
+                <button className={buttonClass} disabled={busy} type="submit">
+                    <span>{busy ? 'Signing in…' : 'Sign in'}</span>
+                    {!busy && <span aria-hidden="true" className="cf-login-form__arrow">→</span>}
+                </button>
+            </form>
+            <p className="cf-login-card__note">Secure access for your organization</p>
+        </section>
+    </main>;
 }
 
 function CodeForm({ busy, error, recoveryMode, setRecoveryMode, submit }: { busy: boolean; error: string; recoveryMode: boolean; setRecoveryMode: (value: boolean) => void; submit: (value: string) => void }) {
     const [value, setValue] = useState('');
-    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Two-factor verification</h1><p className="mt-2 text-sm text-slate-600">{recoveryMode ? 'Enter one of your unused recovery codes.' : 'Enter the six-digit code from your authenticator app.'}</p><form className="mt-6 space-y-4" onSubmit={(event) => { event.preventDefault(); submit(value); }}><label className="block text-sm">{recoveryMode ? 'Recovery code' : 'Authenticator code'}<input autoComplete="one-time-code" className={`${inputClass} mt-1`} onChange={(event) => setValue(event.target.value)} required value={value}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Verify and sign in'}</button></form><button className="mt-4 text-sm text-indigo-700 underline" onClick={() => { setRecoveryMode(!recoveryMode); setValue(''); }} type="button">{recoveryMode ? 'Use authenticator code' : 'Use a recovery code'}</button></section></main>;
+    return <main className="cf-auth-page"><section className="cf-auth-card"><Brand/><h1>Two-factor verification</h1><p>{recoveryMode ? 'Enter one of your unused recovery codes.' : 'Enter the six-digit code from your authenticator app.'}</p><form onSubmit={(event) => { event.preventDefault(); submit(value); }}><label>{recoveryMode ? 'Recovery code' : 'Authenticator code'}<input autoComplete="one-time-code" className={inputClass} onChange={(event) => setValue(event.target.value)} required value={value}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Verify and sign in'}</button></form><button className="cf-auth-link" onClick={() => { setRecoveryMode(!recoveryMode); setValue(''); }} type="button">{recoveryMode ? 'Use authenticator code' : 'Use a recovery code'}</button></section></main>;
 }
 
 function TwoFactorEnrollment({ setup, busy, error, skip, submit }: { setup: TwoFactorSetup; busy: boolean; error: string; skip: () => void; submit: (code: string) => void }) {
     const [code, setCode] = useState('');
-    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-xl rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Secure your Super Admin account</h1><p className="mt-2 text-sm text-slate-600">Scan this code with an authenticator app, then enter its six-digit code to finish setup.</p><div aria-label="Authenticator setup QR code" className="cf-auth-qr"><QRCode title="Authenticator setup QR code" value={setup.otpauth_uri}/></div><div className="mt-4 rounded-lg bg-slate-50 p-4"><p className="text-xs font-semibold uppercase text-slate-500">Can’t scan? Enter the setup key manually</p><code className="mt-2 block select-all font-mono">{setup.secret}</code></div><form className="mt-5 space-y-4" onSubmit={(event) => { event.preventDefault(); submit(code); }}><label className="block text-sm">Verification code<input autoComplete="one-time-code" className={`${inputClass} mt-1`} inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value)} required value={code}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Enable two-factor authentication'}</button></form><p className="mt-5 text-xs text-slate-500">You can skip this for the current session. We’ll ask again the next time you sign in.</p><button className="cf-button cf-button--secondary cf-auth-submit mt-3" disabled={busy} onClick={skip} type="button">Skip for now</button></section></main>;
+    return <main className="cf-auth-page"><section className="cf-auth-card cf-auth-card--enrollment"><Brand/><div className="cf-auth-intro"><p className="cf-auth-eyebrow">Account security</p><h1>Secure your Super Admin account</h1><p>Scan this code with an authenticator app, then enter its six-digit code to finish setup.</p></div><div aria-label="Authenticator setup QR code" className="cf-auth-qr"><QRCode title="Authenticator setup QR code" value={setup.otpauth_uri}/></div><div className="cf-auth-secret"><p>Can’t scan? Enter the setup key manually</p><code>{setup.secret}</code></div><form onSubmit={(event) => { event.preventDefault(); submit(code); }}><label>Verification code<input autoComplete="one-time-code" className={inputClass} inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value)} required value={code}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Enable two-factor authentication'}</button></form><p className="cf-auth-note">You can skip this for the current session. We’ll ask again the next time you sign in.</p><button className="cf-button cf-button--secondary cf-auth-submit" disabled={busy} onClick={skip} type="button">Skip for now</button></section></main>;
 }
 
 function RecoveryCodes({ codes, continueToWorkspace }: { codes: string[]; continueToWorkspace: () => void }) {

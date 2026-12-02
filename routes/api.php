@@ -20,12 +20,15 @@ use App\Http\Controllers\Api\V1\TwoFactorController;
 use App\Http\Controllers\Api\V1\WalletController;
 use Illuminate\Support\Facades\Route;
 
+// Lightweight probe for load balancers and local development.
 Route::get('/health', fn () => response()->json(['status' => 'ok']));
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    // Provider callbacks authenticate through their webhook signature, not a user session.
     Route::post('/webhooks/{provider}', [PaymentController::class, 'webhook'])
         ->middleware('throttle:60,1')->name('webhooks.payment');
 
+    // Public sign-in and invitation acceptance; authenticated session actions are nested below.
     Route::prefix('auth')->name('auth.')->group(function (): void {
         Route::post('/login', [AuthController::class, 'login'])
             ->middleware('throttle:5,1')
@@ -41,102 +44,82 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         });
     });
 
+    // Staff console routes require an active staff account, an allowed role, and completed 2FA.
     Route::middleware(['auth:sanctum', 'staff.role:super_admin,finance,support', 'staff.two-factor'])
         ->prefix('admin')->name('admin.')
         ->group(function (): void {
+            // Shared read access is further narrowed below for role-specific data.
             Route::get('/payments/export', [PaymentController::class, 'adminExport'])->middleware('throttle:10,1')->name('payments.export');
             Route::get('/payments', [PaymentController::class, 'adminIndex'])->name('payments.index');
             Route::get('/organizations/export', [OrganizationController::class, 'export'])->middleware('throttle:10,1')->name('organizations.export');
-            Route::post('/organizations/bulk-actions', [OrganizationController::class, 'bulkAction'])
-                ->middleware('staff.role:super_admin,support')->name('organizations.bulk-actions');
             Route::get('/organizations/{organization}/summary', [OrganizationController::class, 'summary'])->name('organizations.summary');
-            Route::post('/organizations/{organization}/activate', [OrganizationController::class, 'activate'])
-                ->middleware('staff.role:super_admin,support')->name('organizations.activate');
-            Route::post('/organizations/{organization}/deactivate', [OrganizationController::class, 'deactivate'])
-                ->middleware('staff.role:super_admin,support')->name('organizations.deactivate');
             Route::apiResource('organizations', OrganizationController::class)
                 ->except(['store', 'update', 'destroy'])
                 ->names('organizations');
-            Route::post('/organizations', [OrganizationController::class, 'store'])
-                ->middleware('staff.role:super_admin,support')->name('organizations.store');
-            Route::match(['put', 'patch'], '/organizations/{organization}', [OrganizationController::class, 'update'])
-                ->middleware('staff.role:super_admin,support')->name('organizations.update');
-            Route::delete('/organizations/{organization}', [OrganizationController::class, 'destroy'])
-                ->middleware('staff.role:super_admin,support')->name('organizations.destroy');
-
-            Route::get('/organizations/{organization}/users', [OrganizationUserController::class, 'index'])
-                ->middleware('staff.role:super_admin,support')->name('organizations.users.index');
-            Route::post('/organizations/{organization}/users', [OrganizationInvitationController::class, 'store'])
-                ->middleware('staff.role:super_admin')->name('organizations.users.store');
-            Route::delete('/organizations/{organization}/users/{user}', [OrganizationUserController::class, 'destroy'])
-                ->middleware('staff.role:super_admin')->name('organizations.users.destroy');
-            Route::post('/organizations/{organization}/invitations/{invitation}/reissue', [OrganizationInvitationController::class, 'reissue'])
-                ->middleware('staff.role:super_admin')->name('organizations.invitations.reissue');
-            Route::delete('/organizations/{organization}/invitations/{invitation}', [OrganizationInvitationController::class, 'destroy'])
-                ->middleware('staff.role:super_admin')->name('organizations.invitations.destroy');
-
             Route::get('/agents', [AgentController::class, 'index'])->name('agents.index');
-            Route::post('/agents', [AgentController::class, 'store'])->middleware('staff.role:super_admin,support')->name('agents.store');
             Route::get('/agents/{agent}', [AgentController::class, 'show'])->name('agents.show');
-            Route::match(['put', 'patch'], '/agents/{agent}', [AgentController::class, 'update'])
-                ->middleware('staff.role:super_admin,support')->name('agents.update');
-            Route::delete('/agents/{agent}', [AgentController::class, 'destroy'])
-                ->middleware('staff.role:super_admin,support')->name('agents.destroy');
-
-            Route::get('/campaigns', [CampaignController::class, 'adminIndex'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.index');
-            Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.show');
-            Route::get('/campaigns/{campaign}/progress', [CampaignController::class, 'progress'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.progress');
-            Route::get('/campaigns/{campaign}/contacts', [CampaignController::class, 'contacts'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.contacts');
-            Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])
-                ->middleware(['staff.role:super_admin,support', 'throttle:10,1'])->name('campaigns.report');
-            Route::post('/campaigns/{campaign}/start', [CampaignController::class, 'start'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.start');
-            Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.pause');
-            Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.resume');
-            Route::post('/campaigns/{campaign}/stop', [CampaignController::class, 'stop'])
-                ->middleware('staff.role:super_admin,support')->name('campaigns.stop');
-
             Route::get('/dashboard/summary', [DashboardController::class, 'summary'])->name('dashboard.summary');
-            Route::get('/dashboard/finance-series', [DashboardController::class, 'financeSeries'])
-                ->middleware('staff.role:super_admin,finance')->name('dashboard.finance-series');
-            Route::get('/finance/calls', [FinanceController::class, 'calls'])
-                ->middleware('staff.role:super_admin,finance')->name('finance.calls');
-            Route::get('/finance/organizations', [FinanceController::class, 'organizations'])
-                ->middleware('staff.role:super_admin,finance')->name('finance.organizations');
-            Route::get('/finance/export', [FinanceController::class, 'export'])
-                ->middleware(['staff.role:super_admin,finance', 'throttle:10,1'])->name('finance.export');
-            Route::get('/financial-adjustments', [FinancialAdjustmentController::class, 'index'])
-                ->middleware('staff.role:super_admin,finance')->name('financial-adjustments.index');
-            Route::post('/financial-adjustments', [FinancialAdjustmentController::class, 'store'])
-                ->middleware('staff.role:super_admin')->name('financial-adjustments.store');
 
-            Route::get('/packages/{package}', [PackageController::class, 'show'])
-                ->middleware('staff.role:super_admin,finance')->name('packages.show');
-            Route::get('/packages', [PackageController::class, 'index'])
-                ->middleware('staff.role:super_admin,finance')->name('packages.index');
-            Route::post('/packages', [PackageController::class, 'store'])
-                ->middleware('staff.role:super_admin')->name('packages.store');
-            Route::match(['put', 'patch'], '/packages/{package}', [PackageController::class, 'update'])
-                ->middleware('staff.role:super_admin')->name('packages.update');
-            Route::delete('/packages/{package}', [PackageController::class, 'destroy'])
-                ->middleware('staff.role:super_admin')->name('packages.destroy');
+            // Organization, agent, and campaign actions are for Super Admin and Support.
+            Route::middleware('staff.role:super_admin,support')->group(function (): void {
+                Route::post('/organizations/bulk-actions', [OrganizationController::class, 'bulkAction'])->name('organizations.bulk-actions');
+                Route::post('/organizations/{organization}/activate', [OrganizationController::class, 'activate'])->name('organizations.activate');
+                Route::post('/organizations/{organization}/deactivate', [OrganizationController::class, 'deactivate'])->name('organizations.deactivate');
+                Route::post('/organizations', [OrganizationController::class, 'store'])->name('organizations.store');
+                Route::match(['put', 'patch'], '/organizations/{organization}', [OrganizationController::class, 'update'])->name('organizations.update');
+                Route::delete('/organizations/{organization}', [OrganizationController::class, 'destroy'])->name('organizations.destroy');
 
-            Route::get('/payment-gateway', [PaymentGatewaySettingController::class, 'show'])
-                ->middleware('staff.role:super_admin')->name('payment-gateway.show');
-            Route::patch('/payment-gateway', [PaymentGatewaySettingController::class, 'update'])
-                ->middleware('staff.role:super_admin')->name('payment-gateway.update');
-            Route::post('/payment-gateway/test', [PaymentGatewaySettingController::class, 'test'])
-                ->middleware('staff.role:super_admin')->name('payment-gateway.test');
-            Route::get('/audit-logs', [AuditLogController::class, 'index'])
-                ->middleware('staff.role:super_admin')->name('audit-logs.index');
+                Route::get('/organizations/{organization}/users', [OrganizationUserController::class, 'index'])->name('organizations.users.index');
+
+                Route::post('/agents', [AgentController::class, 'store'])->name('agents.store');
+                Route::match(['put', 'patch'], '/agents/{agent}', [AgentController::class, 'update'])->name('agents.update');
+                Route::delete('/agents/{agent}', [AgentController::class, 'destroy'])->name('agents.destroy');
+
+                // Finance is intentionally excluded from staff campaign access.
+                Route::get('/campaigns', [CampaignController::class, 'adminIndex'])->name('campaigns.index');
+                Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
+                Route::get('/campaigns/{campaign}/progress', [CampaignController::class, 'progress'])->name('campaigns.progress');
+                Route::get('/campaigns/{campaign}/contacts', [CampaignController::class, 'contacts'])->name('campaigns.contacts');
+                Route::get('/campaigns/{campaign}/report', [CampaignController::class, 'report'])
+                    ->middleware('throttle:10,1')->name('campaigns.report');
+                Route::post('/campaigns/{campaign}/start', [CampaignController::class, 'start'])->name('campaigns.start');
+                Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
+                Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
+                Route::post('/campaigns/{campaign}/stop', [CampaignController::class, 'stop'])->name('campaigns.stop');
+            });
+
+            // Finance reports and package reads are available to Super Admin and Finance.
+            Route::middleware('staff.role:super_admin,finance')->group(function (): void {
+                Route::get('/dashboard/finance-series', [DashboardController::class, 'financeSeries'])->name('dashboard.finance-series');
+                Route::get('/finance/calls', [FinanceController::class, 'calls'])->name('finance.calls');
+                Route::get('/finance/organizations', [FinanceController::class, 'organizations'])->name('finance.organizations');
+                Route::get('/finance/export', [FinanceController::class, 'export'])
+                    ->middleware('throttle:10,1')->name('finance.export');
+                Route::get('/financial-adjustments', [FinancialAdjustmentController::class, 'index'])->name('financial-adjustments.index');
+                Route::get('/packages/{package}', [PackageController::class, 'show'])->name('packages.show');
+                Route::get('/packages', [PackageController::class, 'index'])->name('packages.index');
+            });
+
+            // Sensitive configuration, audit, corrections, and package writes are Super Admin only.
+            Route::middleware('staff.role:super_admin')->group(function (): void {
+                Route::post('/organizations/{organization}/users', [OrganizationInvitationController::class, 'store'])->name('organizations.users.store');
+                Route::delete('/organizations/{organization}/users/{user}', [OrganizationUserController::class, 'destroy'])->name('organizations.users.destroy');
+                Route::post('/organizations/{organization}/invitations/{invitation}/reissue', [OrganizationInvitationController::class, 'reissue'])->name('organizations.invitations.reissue');
+                Route::delete('/organizations/{organization}/invitations/{invitation}', [OrganizationInvitationController::class, 'destroy'])->name('organizations.invitations.destroy');
+                Route::post('/financial-adjustments', [FinancialAdjustmentController::class, 'store'])->name('financial-adjustments.store');
+
+                Route::post('/packages', [PackageController::class, 'store'])->name('packages.store');
+                Route::match(['put', 'patch'], '/packages/{package}', [PackageController::class, 'update'])->name('packages.update');
+                Route::delete('/packages/{package}', [PackageController::class, 'destroy'])->name('packages.destroy');
+                Route::get('/payment-gateway', [PaymentGatewaySettingController::class, 'show'])->name('payment-gateway.show');
+                Route::patch('/payment-gateway', [PaymentGatewaySettingController::class, 'update'])->name('payment-gateway.update');
+                Route::post('/payment-gateway/test', [PaymentGatewaySettingController::class, 'test'])->name('payment-gateway.test');
+                Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+            });
         });
 
+    // Organization routes require an active account. Campaign ownership and role checks are enforced
+    // in CampaignController so members can view, while organization owners/admins can manage.
     Route::middleware(['auth:sanctum', 'account.active'])->prefix('organization')->name('organization.')->group(function (): void {
         Route::get('/packages', [PackageController::class, 'available'])->name('packages');
         Route::get('/agents', [OrganizationAgentController::class, 'index'])->name('agents.index');
@@ -163,6 +146,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->middleware('throttle:10,1')->name('campaigns.report');
     });
 
+    // Kept outside the 2FA-protected admin group so Super Admins can enroll, confirm, or disable 2FA.
     Route::middleware(['auth:sanctum', 'staff.role:super_admin'])
         ->prefix('admin/two-factor')->name('admin.two-factor.')
         ->group(function (): void {

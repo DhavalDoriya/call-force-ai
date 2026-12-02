@@ -11,6 +11,7 @@ use App\Models\OrganizationUser;
 use App\Models\Package;
 use App\Models\PaymentGatewaySetting;
 use App\Observers\AuditEventObserver;
+use App\Services\FakeDialer;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -20,7 +21,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(FakeDialer::class, fn (): FakeDialer => new FakeDialer(
+            delayMilliseconds: (int) config('campaigns.fake_dial_delay_ms', 3000),
+        ));
     }
 
     /**

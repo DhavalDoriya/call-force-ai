@@ -9,6 +9,7 @@ use App\Http\Resources\Api\V1\AgentResource;
 use App\Http\Resources\Api\V1\OrganizationResource;
 use App\Models\Organization;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -122,10 +123,10 @@ class OrganizationController extends Controller
 
     public function summary(Request $request, Organization $organization): JsonResponse
     {
-        $organization->load(['agents' => fn (Builder $query) => $query->latest()->limit(10)])->loadCount('agents');
+        $organization->load(['agents' => fn (HasMany $query) => $query->latest()->limit(10)])->loadCount('agents');
         $canViewWallet = in_array(strtolower(str_replace(' ', '_', (string) $request->user()?->role)), ['super_admin', 'finance'], true);
         if ($canViewWallet) {
-            $organization->load(['wallet.transactions' => fn (Builder $query) => $query->latest()->limit(10)]);
+            $organization->load(['wallet.transactions' => fn (HasMany $query) => $query->latest()->limit(10)]);
         }
 
         return response()->json([

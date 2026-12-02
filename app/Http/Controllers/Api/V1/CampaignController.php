@@ -246,21 +246,114 @@ class CampaignController extends Controller
             $summary[$status] = (int) ($counts[$status] ?? 0);
         }
 
-        return response()->json(['data' => ['total' => array_sum($summary), 'by_status' => $summary]]);
+        $activeContacts = CampaignContact::query()->where('campaign_id', $campaign->id)
+            ->whereIn('status', ['dialing', 'in_progress'])
+            ->orderBy('last_attempt_at')
+            ->limit(10)
+            ->get(['id', 'phone_e164', 'name', 'status', 'attempts', 'last_attempt_at']);
+
+        $recentActivity = collect();
+
+        if ($campaign->started_at !== null) {
+            $recentActivity->push([
+                'id' => 'campaign:started',
+                'type' => 'campaign_started',
+                'occurred_at' => $campaign->started_at->toDateTimeString(),
+                'contact_id' => null,
+                'contact_name' => null,
+                'phone_e164' => null,
+                'attempt' => null,
+                'outcome' => null,
+            ]);
+        }
+
+        $recentCalls = DB::table('calls')
+            ->leftJoin('campaign_contacts', 'campaign_contacts.id', '=', 'calls.campaign_contact_id')
+            ->where('calls.campaign_id', $campaign->id)
+            ->orderByDesc('calls.started_at')
+            ->limit(10)
+            ->get([
+                'calls.id',
+                'calls.attempt_number',
+                'calls.status',
+                'calls.started_at',
+                'calls.ended_at',
+                'campaign_contacts.id as contact_id',
+                'campaign_contacts.name as contact_name',
+                'campaign_contacts.phone_e164',
+            ]);
+
+        foreach ($recentCalls as $call) {
+            if ($call->started_at !== null) {
+                $recentActivity->push([
+                    'id' => $call->id.':started',
+                    'type' => 'dialing_started',
+                    'occurred_at' => $call->started_at,
+                    'contact_id' => $call->contact_id,
+                    'contact_name' => $call->contact_name,
+                    'phone_e164' => $call->phone_e164,
+                    'attempt' => (int) $call->attempt_number,
+                    'outcome' => null,
+                ]);
+            }
+
+            if ($call->ended_at !== null) {
+                $recentActivity->push([
+                    'id' => $call->id.':outcome',
+                    'type' => 'outcome_recorded',
+                    'occurred_at' => $call->ended_at,
+                    'contact_id' => $call->contact_id,
+                    'contact_name' => $call->contact_name,
+                    'phone_e164' => $call->phone_e164,
+                    'attempt' => (int) $call->attempt_number,
+                    'outcome' => $call->status,
+                ]);
+            }
+        }
+
+        $recentActivity = $recentActivity->sortByDesc('occurred_at')->take(12)->values();
+
+        return response()->json([
+            'data' => [
+                'total' => array_sum($summary),
+                'by_status' => $summary,
+                'active_contacts' => $activeContacts,
+                'recent_activity' => $recentActivity,
+            ],
+        ]);
     }
 
     public function contacts(Request $request, Campaign $campaign): AnonymousResourceCollection
     {
         $this->ensureCanView($request, $campaign);
         $filters = $request->validate([
+            'search' => ['sometimes', 'string', 'max:255'],
+            'status' => ['sometimes', 'in:pending,dialing,in_progress,ended,declined,unanswered,failed,cancelled'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'sort_by' => ['sometimes', 'in:phone_e164,status,attempts,duration_seconds,created_at'],
             'sort_dir' => ['sometimes', 'in:asc,desc'],
         ]);
 
-        return CampaignContactResource::collection(CampaignContact::query()
-            ->where('campaign_id', $campaign->id)
-            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'asc')->orderBy('id')
+        $query = CampaignContact::query()->where('campaign_id', $campaign->id);
+
+        if (isset($filters['search']) && trim($filters['search']) !== '') {
+            $search = '%'.trim($filters['search']).'%';
+            $query->where(function (Builder $contacts) use ($search): void {
+                $contacts->where('phone_e164', 'like', $search)
+                    ->orWhere('name', 'like', $search);
+            });
+        }
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        $sortColumn = ($filters['sort_by'] ?? 'created_at') === 'duration_seconds'
+            ? 'total_duration_seconds'
+            : ($filters['sort_by'] ?? 'created_at');
+
+        return CampaignContactResource::collection($query
+            ->orderBy($sortColumn, $filters['sort_dir'] ?? 'asc')->orderBy('id')
             ->paginate($filters['per_page'] ?? 10));
     }
 
