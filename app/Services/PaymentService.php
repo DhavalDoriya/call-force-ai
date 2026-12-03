@@ -11,6 +11,7 @@ use App\Models\WalletTransaction;
 use App\Models\WebhookEvent;
 use App\Payments\PaymentGatewayManager;
 use App\Payments\VerifiedPaymentEvent;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -27,7 +28,7 @@ class PaymentService
     /**
      * @return array{payment: Payment, checkout_url: string}
      */
-    public function startCheckout(Organization $organization, Package $package, string $idempotencyKey): array
+    public function startCheckout(Organization $organization, Package $package, string $idempotencyKey, string $customerEmail): array
     {
         $existingPayment = Payment::query()->where('idempotency_key', $idempotencyKey)->first();
 
@@ -63,7 +64,8 @@ class PaymentService
                 $payment,
                 route('checkout.success', $payment),
                 route('checkout.cancel', $payment),
-                $this->credentials($setting),
+                $customerEmail,
+                $this->credentials($setting, requireApiSecret: true),
             );
         } catch (\Throwable $exception) {
             $payment->update(['status' => 'failed']);
@@ -84,7 +86,17 @@ class PaymentService
     public function processWebhook(string $provider, string $payload, string $signature): array
     {
         $setting = PaymentGatewaySetting::query()->where('provider', $provider)->where('is_active', true)->first();
-        $event = $this->gateways->driver($provider)->verifyWebhook($payload, $signature, $this->credentials($setting));
+        try {
+            $webhookSecret = $setting?->webhook_secret;
+        } catch (DecryptException) {
+            throw new RuntimeException('The saved webhook secret cannot be decrypted. Save it again in Payment Gateway settings.');
+        }
+
+        if (! is_string($webhookSecret) || $webhookSecret === '') {
+            throw new RuntimeException('An active payment gateway with a webhook secret is required.');
+        }
+
+        $event = $this->gateways->driver($provider)->verifyWebhook($payload, $signature, ['webhook_secret' => $webhookSecret]);
 
         try {
             $webhookEvent = WebhookEvent::query()->create([
@@ -131,7 +143,7 @@ class PaymentService
         $setting = PaymentGatewaySetting::query()->where('provider', $payment->provider)->first();
         $session = $this->gateways->driver($payment->provider)->retrieveCheckoutSession(
             $payment->provider_session_id,
-            $this->credentials($setting),
+            $this->credentials($setting, requireApiSecret: true),
         );
         $metadata = $session['metadata'];
 
@@ -240,18 +252,24 @@ class PaymentService
     }
 
     /**
-     * @return array{secret_key?: string, webhook_secret?: string}
+     * @return array{secret_key?: string}
      */
-    private function credentials(?PaymentGatewaySetting $setting): array
+    private function credentials(?PaymentGatewaySetting $setting, bool $requireApiSecret = false): array
     {
         $credentials = [];
 
-        if (is_string($setting?->secret_key) && $setting->secret_key !== '') {
-            $credentials['secret_key'] = $setting->secret_key;
+        try {
+            $secretKey = $setting?->secret_key;
+        } catch (DecryptException) {
+            $secretKey = null;
         }
 
-        if (is_string($setting?->webhook_secret) && $setting->webhook_secret !== '') {
-            $credentials['webhook_secret'] = $setting->webhook_secret;
+        if (is_string($secretKey) && $secretKey !== '') {
+            $credentials['secret_key'] = $secretKey;
+        } elseif (filled(config('services.stripe.secret'))) {
+            $credentials['secret_key'] = (string) config('services.stripe.secret');
+        } elseif ($requireApiSecret && is_string($setting?->getRawOriginal('secret_key')) && $setting->getRawOriginal('secret_key') !== '') {
+            throw new RuntimeException('The saved Stripe secret key cannot be decrypted. Re-enter the Stripe secret key in Payment Gateway settings or restore the APP_KEY used to save it.');
         }
 
         return $credentials;

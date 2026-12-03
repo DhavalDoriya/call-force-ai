@@ -30,7 +30,8 @@ class PaymentApiTest extends TestCase
             ]),
         ]);
         config()->set('services.stripe.secret', 'sk_test_demo');
-        config()->set('services.stripe.webhook_secret', 'whsec_demo');
+        config()->set('services.stripe.webhook_secret', 'whsec_environment');
+        PaymentGatewaySetting::query()->create(['provider' => 'stripe', 'environment' => 'test', 'is_active' => true, 'webhook_secret' => 'whsec_demo']);
 
         $user = User::factory()->create(['account_type' => 'organization', 'role' => 'organization_admin']);
         $organization = Organization::factory()->create();
@@ -89,7 +90,7 @@ class PaymentApiTest extends TestCase
 
     public function test_invalid_webhook_signature_does_not_credit_wallet(): void
     {
-        config()->set('services.stripe.webhook_secret', 'whsec_demo');
+        PaymentGatewaySetting::query()->create(['provider' => 'stripe', 'environment' => 'test', 'is_active' => true, 'webhook_secret' => 'whsec_demo']);
         $this->callWebhook('{"id":"evt_invalid","type":"checkout.session.completed","data":{"object":{}}}', 't='.now()->timestamp.',v1=invalid')
             ->assertBadRequest();
 

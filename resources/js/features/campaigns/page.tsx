@@ -256,10 +256,12 @@ export function CampaignsPage({ user, notify, organizationId, campaignId, onCamp
     const save = async (): Promise<void> => {
         setBusy(true);
         try {
-            const response = await campaignApi.create({ ...form, organization_id: organizationId });
+            await campaignApi.create({ ...form, organization_id: organizationId });
             setCreate(false);
+            setForm({ name: '', description: '', agent_id: '', outbound_number_id: '' });
             notify('Campaign created. Import a contact file before starting it.');
-            open(response.data);
+            setPage(1);
+            await load(1);
         } catch (reason) {
             notify(Common.message(reason), true);
         } finally {
@@ -316,7 +318,7 @@ export function CampaignsPage({ user, notify, organizationId, campaignId, onCamp
         /> : <div className="cf-campaign-route-loading"><button className="cf-button cf-button--secondary" onClick={backToCampaigns} type="button"><Common.Icon name="previous" size={15}/>Campaigns</button>{detailsError ? <div className="cf-campaign-inline-error" role="alert">{detailsError}<button className="cf-button cf-button--secondary" onClick={() => setDetailRefreshKey((key) => key + 1)} type="button">Retry</button></div> : <p role="status"><span className="cf-spinner"/>Loading campaign…</p>}</div> : <>
             <Common.Heading title="Campaigns" icon="campaigns" detail={admin ? 'History, progress and permitted controls.' : 'Create and manage outbound campaigns.'}
                 action={canManageOrganizationCampaigns && <button className={Common.buttonClass} onClick={() => setCreate(true)} type="button"><Common.Icon name="plus" size={16}/>New campaign</button>} />
-            {admin && <div className="mb-3 grid gap-2 sm:grid-cols-3"><input aria-label="Search campaigns" className={Common.inputClass} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search campaigns" value={search} /><Common.Select aria-label="Campaign status" className={Common.inputClass} onValueChange={(value) => { setStatus(value); setPage(1); }} value={status}><option value="">All statuses</option>{['draft', 'queued', 'running', 'paused', 'stopped', 'completed', 'failed'].map((item) => <option key={item}>{item}</option>)}</Common.Select></div>}
+            <div className="mb-3 grid gap-2 sm:grid-cols-3"><input aria-label="Search campaigns" className={Common.inputClass} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search campaigns" value={search} /><Common.Select aria-label="Campaign status" className={Common.inputClass} onValueChange={(value) => { setStatus(value); setPage(1); }} value={status}><option value="">All statuses</option>{['draft', 'queued', 'running', 'paused', 'stopped', 'completed', 'failed'].map((item) => <option key={item}>{item}</option>)}</Common.Select></div>
             <Common.AccessibleDialog onClose={() => setCreate(false)} open={create} title="Create campaign" description="Choose the outbound agent and caller ID for this campaign."><form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); setConfirmCreate(true); }}><h3 className="font-semibold sm:col-span-2">Campaign details</h3>
                 <label className="text-sm">Name<input className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, name: event.target.value })} required value={form.name} /></label>
                 <label className="text-sm">Description<input className={`${Common.inputClass} mt-1`} onChange={(event) => setForm({ ...form, description: event.target.value })} value={form.description} /></label>

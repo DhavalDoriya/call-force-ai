@@ -23,6 +23,7 @@ class FinanceController extends Controller
                 'ledger.agent_id',
                 'agents.name as agent_name',
                 'calls.status',
+                'calls.duration_seconds',
                 'ledger.currency',
             ])
             ->selectRaw('ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0) as revenue_minor')
@@ -30,6 +31,8 @@ class FinanceController extends Controller
             ->selectRaw('ledger.profit_minor + COALESCE(adjustments.revenue_delta_minor, 0) - COALESCE(adjustments.cost_delta_minor, 0) as profit_minor')
             ->addSelect([
                 'ledger.credits_charged',
+                'ledger.revenue_rate_minor',
+                'ledger.cost_per_minute_minor',
                 'calls.created_at as occurred_at',
             ])
             ->orderBy($this->financeSortColumn($filters['sort_by'] ?? 'occurred_at'), $filters['sort_dir'] ?? 'desc')
@@ -55,6 +58,7 @@ class FinanceController extends Controller
             ->selectRaw('SUM(ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0)) as revenue_minor')
             ->selectRaw('SUM(ledger.cost_minor + COALESCE(adjustments.cost_delta_minor, 0)) as cost_minor')
             ->selectRaw('SUM(ledger.profit_minor + COALESCE(adjustments.revenue_delta_minor, 0) - COALESCE(adjustments.cost_delta_minor, 0)) as profit_minor')
+            ->selectRaw('SUM(calls.duration_seconds) as duration_seconds')
             ->groupBy('organizations.id', 'organizations.name')
             ->orderBy($this->organizationSortColumn($filters['sort_by'] ?? 'organization_name'), $filters['sort_dir'] ?? 'asc')
             ->orderBy('organizations.id');
@@ -70,6 +74,8 @@ class FinanceController extends Controller
                 'revenue_minor' => $revenue,
                 'cost_minor' => (int) $organization->cost_minor,
                 'profit_minor' => $profit,
+                'duration_seconds' => (int) $organization->duration_seconds,
+                'minutes' => round(((int) $organization->duration_seconds) / 60, 2),
                 'margin_percent' => $revenue === 0 ? null : round(($profit / $revenue) * 100, 2),
             ];
         });
@@ -94,11 +100,13 @@ class FinanceController extends Controller
                 'organizations.name as organization_name',
                 'agents.name as agent_name',
                 'calls.status',
+                'calls.duration_seconds',
                 'ledger.currency',
             ])
             ->selectRaw('ledger.revenue_minor + COALESCE(adjustments.revenue_delta_minor, 0) as revenue_minor')
             ->selectRaw('ledger.cost_minor + COALESCE(adjustments.cost_delta_minor, 0) as cost_minor')
             ->selectRaw('ledger.profit_minor + COALESCE(adjustments.revenue_delta_minor, 0) - COALESCE(adjustments.cost_delta_minor, 0) as profit_minor')
+            ->addSelect(['ledger.revenue_rate_minor', 'ledger.cost_per_minute_minor'])
             ->addSelect([
                 'calls.created_at as occurred_at',
             ])
@@ -107,7 +115,7 @@ class FinanceController extends Controller
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'w');
-            fputcsv($output, ['Call ID', 'Organization', 'Agent', 'Status', 'Currency', 'Revenue minor', 'Cost minor', 'Profit minor', 'Date']);
+            fputcsv($output, ['Call ID', 'Organization', 'Agent', 'Status', 'Minutes', 'Revenue per minute minor', 'Cost per minute minor', 'Currency', 'Revenue minor', 'Cost minor', 'Profit minor', 'Date']);
 
             foreach ($query->cursor() as $entry) {
                 fputcsv($output, [
@@ -115,6 +123,9 @@ class FinanceController extends Controller
                     $this->spreadsheetSafe($entry->organization_name),
                     $this->spreadsheetSafe($entry->agent_name),
                     $this->spreadsheetSafe($entry->status),
+                    round(((int) $entry->duration_seconds) / 60, 2),
+                    $entry->revenue_rate_minor,
+                    $entry->cost_per_minute_minor,
                     $entry->currency,
                     $entry->revenue_minor,
                     $entry->cost_minor,

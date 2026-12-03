@@ -64,7 +64,7 @@ class PaymentController extends Controller
             ->where('status', 'active')->firstOrFail();
 
         try {
-            $result = $payments->startCheckout($organization, $package, $request->validated('idempotency_key'));
+            $result = $payments->startCheckout($organization, $package, $request->validated('idempotency_key'), $request->user()->email);
         } catch (RuntimeException $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
         }

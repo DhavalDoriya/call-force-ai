@@ -102,11 +102,15 @@ export type FinanceCall = {
     revenue_minor: number;
     cost_minor: number;
     profit_minor: number;
+    duration_seconds: number;
+    minutes: number;
+    revenue_rate_minor: number;
+    cost_per_minute_minor: number;
     occurred_at: string;
 };
 
 export type FinanceSummary = { revenue_minor: number; cost_minor: number; profit_minor: number };
-export type FinanceOrganization = FinanceSummary & { organization_id: string; organization_name: string; margin_percent: number | null };
+export type FinanceOrganization = FinanceSummary & { organization_id: string; organization_name: string; duration_seconds: number; minutes: number; margin_percent: number | null };
 export type FinanceSeriesPoint = FinanceSummary & { month: string; bucket: string; granularity: 'day' | 'week' | 'month' };
 export type FinancialAdjustment = {
     id: string;

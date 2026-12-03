@@ -44,7 +44,7 @@ class DemoDataSeeder extends Seeder
         $this->command?->line('Staff: admin@example.test, finance@example.test, support@example.test');
         $this->command?->line('Organization owner: organization.owner@example.test');
         $this->command?->line('Organization member: organization.member@example.test');
-        $this->command?->line('Password for each demo account: password');
+        $this->command?->line('Password for each demo account: testuser@123');
     }
 
     /**
@@ -64,7 +64,7 @@ class DemoDataSeeder extends Seeder
         foreach ($defaults as $key => [$name, $email, $accountType, $role]) {
             $users[$key] = User::query()->updateOrCreate(['email' => $email], [
                 'name' => $name,
-                'password' => 'password',
+                'password' => 'testuser@123',
                 'account_type' => $accountType,
                 'status' => 'active',
                 'role' => $role,

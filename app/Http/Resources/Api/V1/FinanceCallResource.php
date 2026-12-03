@@ -31,6 +31,10 @@ class FinanceCallResource extends JsonResource
             'cost_minor' => (int) $this->cost_minor,
             'profit_minor' => (int) $this->profit_minor,
             'credits_charged' => (int) $this->credits_charged,
+            'duration_seconds' => (int) $this->duration_seconds,
+            'minutes' => round(((int) $this->duration_seconds) / 60, 2),
+            'revenue_rate_minor' => (int) $this->revenue_rate_minor,
+            'cost_per_minute_minor' => (int) $this->cost_per_minute_minor,
             'occurred_at' => $this->occurred_at,
         ];
     }

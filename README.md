@@ -53,10 +53,21 @@ Run these commands from the repository root.
    php artisan migrate --seed
    ```
 
-6. Install JavaScript dependencies and build the frontend assets:
+6. Install JavaScript dependencies:
 
    ```sh
    npm ci
+   ```
+
+7. Start the React development server with hot reload:
+
+   ```sh
+   npm run dev
+   ```
+
+   To build the frontend assets instead (for production-style local use), run:
+
+   ```sh
    npm run build
    ```
 
@@ -76,11 +87,11 @@ php artisan queue:work
 php artisan schedule:work
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The queue worker runs campaign jobs and queued email; the scheduler runs expired campaign-slot recovery and monthly finance summaries. The default mailer writes messages to the application log. For frontend development with hot reload, run `npm run dev` in another terminal; run `npm run build` for production-style local assets.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The queue worker runs campaign jobs and queued email; the scheduler runs expired campaign-slot recovery and monthly finance summaries. The default mailer writes messages to the application log. If using `npm run dev`, keep it running in a separate terminal while developing.
 
 ### Demo accounts
 
-The seeder creates five development accounts, 50 demo organizations, agents, packages, payments, and campaign data. Every demo account uses the password `password`.
+The seeder creates five development accounts, 50 demo organizations, agents, packages, payments, and campaign data. Every demo account uses the password `testuser@123`.
 
 | Role | Email |
 | --- | --- |
@@ -167,6 +178,15 @@ Other campaign simulation, retry, revenue, and cost settings are documented in `
 - Campaign contacts are imported from uploaded files. Queued jobs use database-backed reservations and locks; the fake dialer generates outcomes and financial ledger rows.
 - MySQL 8 is the supported database for local operation and concurrency-sensitive behavior. SQLite is used for the fast PHPUnit suite.
 - Real calling, live payment processing, and real customer data are outside the scope of this demo.
+
+## Decisions
+
+- I kept the project as a Laravel monolith to make local setup and configuration simpler. The code is split into services and payment adapters, which gives the main areas clear boundaries if they need to become separate services later.
+- I kept the UI focused on the assignment workflows: organizations, agents, campaigns, payments, and finance.
+- I chose Stripe Checkout in test mode. Live payment processing and a second provider such as Razorpay are out of scope; test credentials are optional and no provider secrets are committed.
+- I skipped a real telephony or AI voice provider integration because it needs external accounts and can incur usage charges. Campaigns use the fake dialer so their queueing, controls, outcomes, and finance ledger can be demonstrated without placing calls.
+- I implemented the queued monthly finance email, but left `MAIL_MAILER=log` as the local default because the repository has no SMTP credentials. To deliver email, configure `MAIL_MAILER` and the `MAIL_*` values in `.env`; local messages are written to the Laravel log meanwhile.
+- I support CSV and `.xlsx` campaign contact imports, but keep the spreadsheet reader focused on the workbook's first sheet to avoid adding a spreadsheet package for this assignment.
 
 ## Demo walkthrough
 

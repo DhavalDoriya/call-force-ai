@@ -101,7 +101,6 @@ export function ProfilePage({ user, notify }: SectionProps) {
                 <p className="cf-profile-card__eyebrow">Account</p>
                 <h3 id="profile-details-heading">Your details</h3>
                 <dl className="cf-profile-details">
-                    <div><dt>Account ID</dt><dd>{user.id}</dd></div>
                     <div><dt>Name</dt><dd>{user.name}</dd></div>
                     <div><dt>Email</dt><dd>{user.email}</dd></div>
                     <div><dt>Account type</dt><dd>{user.account_type === 'staff' ? 'Staff' : 'Organization'}</dd></div>
@@ -144,7 +143,7 @@ export function ProfilePage({ user, notify }: SectionProps) {
                     <Common.AccessibleDialog description="Disabling two-factor authentication removes the sign-in code requirement for this account." onClose={() => { setDisableOpen(false); setError(''); }} open={disableOpen} title="Disable two-factor authentication">
                         <form className="cf-profile-disable-form" onSubmit={(event) => void disableTwoFactor(event)}>
                             <Common.ErrorText error={error}/>
-                            <label>Password<input autoComplete="current-password" className={Common.inputClass} onChange={(event) => setDisablePassword(event.target.value)} required type="password" value={disablePassword}/></label>
+                            <label>Password<Common.PasswordInput autoComplete="current-password" className={Common.inputClass} onChange={(event) => setDisablePassword(event.target.value)} required value={disablePassword}/></label>
                             <label>Authenticator code<input autoComplete="one-time-code" className={Common.inputClass} inputMode="numeric" maxLength={6} onChange={(event) => setDisableCode(event.target.value)} required value={disableCode}/></label>
                             <div className="cf-dialog__actions"><button className={Common.secondaryButton} disabled={busy} onClick={() => { setDisableOpen(false); setError(''); }} type="button">Cancel</button><button className="cf-button cf-dialog__danger" disabled={busy}>{busy ? 'Disabling…' : 'Disable two-factor authentication'}</button></div>
                         </form>

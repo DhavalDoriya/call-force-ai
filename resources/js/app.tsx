@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ApiError, prepareCsrfSession } from './lib/api';
 import { authApi } from './lib/auth';
 import { securityApi } from './lib/security';
+import { PasswordInput } from './shared/components/form-controls';
 import { Workspace } from './workspace';
 import type { User } from './types/api';
 
@@ -93,7 +94,7 @@ function LoginForm({ email, password, busy, error, onEmail, onPassword, onSubmit
                     <input autoComplete="email" className={inputClass} name="email" onChange={(event) => onEmail(event.target.value)} required spellCheck={false} type="email" value={email}/>
                 </label>
                 <label>Password
-                    <input autoComplete="current-password" className={inputClass} name="password" onChange={(event) => onPassword(event.target.value)} required type="password" value={password}/>
+                    <PasswordInput autoComplete="current-password" className={inputClass} name="password" onChange={(event) => onPassword(event.target.value)} required value={password}/>
                 </label>
                 <ErrorMessage error={error}/>
                 <button className={buttonClass} disabled={busy} type="submit">
@@ -128,7 +129,7 @@ function InvitationPage({ token, onAccepted }: { token: string; onAccepted: (use
         } catch (reason) { setError(message(reason)); }
         finally { setBusy(false); }
     };
-    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Accept organization invitation</h1><p className="mt-2 text-sm text-slate-600">Choose your name and a password to activate your account.</p><form className="mt-6 space-y-4" onSubmit={(event) => void accept(event)}><label className="block text-sm">Name<input autoComplete="name" className={`${inputClass} mt-1`} onChange={(event) => setName(event.target.value)} required value={name}/></label><label className="block text-sm">Password<input autoComplete="new-password" className={`${inputClass} mt-1`} minLength={8} onChange={(event) => setPassword(event.target.value)} required type="password" value={password}/></label><label className="block text-sm">Confirm password<input autoComplete="new-password" className={`${inputClass} mt-1`} onChange={(event) => setConfirmation(event.target.value)} required type="password" value={confirmation}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Accepting…' : 'Accept and sign in'}</button></form></section></main>;
+    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Accept organization invitation</h1><p className="mt-2 text-sm text-slate-600">Choose your name and a password to activate your account.</p><form className="mt-6 space-y-4" onSubmit={(event) => void accept(event)}><label className="block text-sm">Name<input autoComplete="name" className={`${inputClass} mt-1`} onChange={(event) => setName(event.target.value)} required value={name}/></label><label className="block text-sm">Password<PasswordInput autoComplete="new-password" className={`${inputClass} mt-1`} minLength={8} onChange={(event) => setPassword(event.target.value)} required value={password}/></label><label className="block text-sm">Confirm password<PasswordInput autoComplete="new-password" className={`${inputClass} mt-1`} onChange={(event) => setConfirmation(event.target.value)} required value={confirmation}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Accepting…' : 'Accept and sign in'}</button></form></section></main>;
 }
 
 function Brand() { return <p className="cf-auth-brand">Call Force AI</p>; }

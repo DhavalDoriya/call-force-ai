@@ -1,7 +1,20 @@
 import * as React from 'react';
 import * as RadixPopover from '@radix-ui/react-popover';
 import * as RadixSelect from '@radix-ui/react-select';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { Check, ChevronDown, Eye, EyeOff, X } from 'lucide-react';
+
+type PasswordInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>;
+
+export function PasswordInput({ className = '', ...props }: PasswordInputProps) {
+    const [visible, setVisible] = React.useState(false);
+
+    return <span className="cf-password-input">
+        <input {...props} className={`cf-input ${className}`.trim()} type={visible ? 'text' : 'password'}/>
+        <button aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible} className="cf-password-input__toggle" onClick={() => setVisible(!visible)} type="button">
+            {visible ? <EyeOff aria-hidden="true" size={17}/> : <Eye aria-hidden="true" size={17}/>}
+        </button>
+    </span>;
+}
 
 export function ToggleSwitch({ checked, label, onChange, className = '' }: { checked: boolean; label: string; onChange: (checked: boolean) => void; className?: string }) {
     return <label className={`cf-setting-toggle ${checked ? 'is-active' : ''} ${className}`}>

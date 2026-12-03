@@ -20,8 +20,8 @@ class PaymentGatewaySettingResource extends JsonResource
             'publishable_key' => $this->publishable_key,
             'key_last_four' => $this->key_last_four,
             'is_active' => $this->is_active,
-            'has_secret_key' => is_string($this->secret_key) && $this->secret_key !== '',
-            'has_webhook_secret' => is_string($this->webhook_secret) && $this->webhook_secret !== '',
+            'has_secret_key' => is_string($this->resource->getRawOriginal('secret_key')) && $this->resource->getRawOriginal('secret_key') !== '',
+            'has_webhook_secret' => is_string($this->resource->getRawOriginal('webhook_secret')) && $this->resource->getRawOriginal('webhook_secret') !== '',
         ];
     }
 }

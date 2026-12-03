@@ -22,6 +22,7 @@ class StripePaymentGateway implements PaymentGateway
         Payment $payment,
         string $successUrl,
         string $cancelUrl,
+        string $customerEmail,
         array $credentials = [],
     ): CheckoutSession {
         $secretKey = $credentials['secret_key'] ?? config('services.stripe.secret');
@@ -41,6 +42,7 @@ class StripePaymentGateway implements PaymentGateway
                 'mode' => 'payment',
                 'success_url' => $successUrl,
                 'cancel_url' => $cancelUrl,
+                'customer_email' => $customerEmail,
                 'client_reference_id' => (string) $payment->getKey(),
                 'metadata[payment_id]' => (string) $payment->getKey(),
                 'metadata[organization_id]' => (string) $payment->organization_id,
@@ -61,7 +63,7 @@ class StripePaymentGateway implements PaymentGateway
     }
 
     /**
-     * @param  array{secret_key?: string, webhook_secret?: string}  $credentials
+     * @param  array{secret_key?: string}  $credentials
      * @return array{id: string, status: string, payment_status: string, amount_total: int, currency: string, payment_intent: ?string, metadata: array<string, string>}
      */
     public function retrieveCheckoutSession(string $sessionId, array $credentials = []): array
@@ -114,7 +116,7 @@ class StripePaymentGateway implements PaymentGateway
 
     public function verifyWebhook(string $payload, string $signature, array $credentials = []): VerifiedPaymentEvent
     {
-        $webhookSecret = $credentials['webhook_secret'] ?? config('services.stripe.webhook_secret');
+        $webhookSecret = $credentials['webhook_secret'] ?? null;
 
         if (! is_string($webhookSecret) || $webhookSecret === '') {
             throw new RuntimeException('Stripe webhook verification is not configured.');
@@ -134,9 +136,7 @@ class StripePaymentGateway implements PaymentGateway
         }
 
         $expectedSignature = hash_hmac('sha256', $timestamp.'.'.$payload, $webhookSecret);
-        $isValid = collect($parts['v1'] ?? [])->contains(
-            fn (string $candidate): bool => hash_equals($expectedSignature, $candidate),
-        );
+        $isValid = collect($parts['v1'] ?? [])->contains(fn (string $candidate): bool => hash_equals($expectedSignature, $candidate));
 
         if (! $isValid) {
             throw new RuntimeException('Stripe webhook signature is invalid.');
