@@ -259,7 +259,6 @@ export function CampaignsPage({ user, notify, organizationId, campaignId, onCamp
             const response = await campaignApi.create({ ...form, organization_id: organizationId });
             setCreate(false);
             notify('Campaign created. Import a contact file before starting it.');
-            await load();
             open(response.data);
         } catch (reason) {
             notify(Common.message(reason), true);
