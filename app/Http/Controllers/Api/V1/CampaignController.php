@@ -3,12 +3,17 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\AdminIndexCampaignRequest;
+use App\Http\Requests\Api\V1\CampaignContactsRequest;
 use App\Http\Requests\Api\V1\ImportCampaignContactsRequest;
+use App\Http\Requests\Api\V1\IndexCampaignRequest;
 use App\Http\Requests\Api\V1\StoreCampaignRequest;
 use App\Http\Resources\Api\V1\CampaignContactResource;
 use App\Http\Resources\Api\V1\CampaignResource;
 use App\Jobs\ProcessCampaignContact;
 use App\Models\Agent;
+use App\Models\Call;
+use App\Models\CallLedgerEntry;
 use App\Models\Campaign;
 use App\Models\CampaignContact;
 use App\Models\Organization;
@@ -25,18 +30,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CampaignController extends Controller
 {
-    public function adminIndex(Request $request): AnonymousResourceCollection
+    public function adminIndex(AdminIndexCampaignRequest $request): AnonymousResourceCollection
     {
         abort_unless($this->canStaffManageCampaigns($request), 403);
-        $filters = $request->validate([
-            'status' => ['sometimes', 'in:draft,queued,running,paused,stopped,completed,failed'],
-            'agent_id' => ['sometimes', 'uuid', 'exists:agents,id'],
-            'organization_id' => ['sometimes', 'uuid', 'exists:organizations,id'],
-            'search' => ['sometimes', 'string', 'max:255'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:name,status,contact_count,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
         $query = Campaign::query()->with('agent:id,name', 'organization:id,name');
         $this->withContactSummary($query);
 
@@ -56,19 +53,10 @@ class CampaignController extends Controller
             ->orderBy('id')->paginate($filters['per_page'] ?? 10));
     }
 
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexCampaignRequest $request): AnonymousResourceCollection
     {
-        $organizationIds = $this->organizationIdsForUser($request);
-        $filters = $request->validate([
-            'status' => ['sometimes', 'in:draft,queued,running,paused,stopped,completed,failed'],
-            'agent_id' => ['sometimes', 'uuid', 'exists:agents,id'],
-            'from' => ['sometimes', 'date'],
-            'to' => ['sometimes', 'date', 'after_or_equal:from'],
-            'search' => ['sometimes', 'string', 'max:255'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:name,status,contact_count,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
+        $organizationIds = $this->organizationIdsForUser($request, $filters['organization_id'] ?? null);
         $query = Campaign::query()->with('agent:id,name')->whereIn('organization_id', $organizationIds);
         $this->withContactSummary($query);
 
@@ -154,17 +142,28 @@ class CampaignController extends Controller
     public function pause(Request $request, Campaign $campaign): CampaignResource|JsonResponse
     {
         $this->ensureCanManage($request, $campaign);
-        if ($campaign->status === 'paused') {
-            return new CampaignResource($campaign);
+        $result = DB::transaction(function () use ($campaign): Campaign|JsonResponse {
+            $lockedCampaign = Campaign::query()->whereKey($campaign->id)->lockForUpdate()->firstOrFail();
+            if ($lockedCampaign->status === 'paused') {
+                return $lockedCampaign;
+            }
+
+            if (! in_array($lockedCampaign->status, ['queued', 'running'], true)) {
+                return response()->json(['message' => 'Only a queued or running campaign can be paused.', 'status' => $lockedCampaign->status], 409);
+            }
+
+            $lockedCampaign->update(['status' => 'paused', 'paused_at' => now()]);
+
+            return $lockedCampaign->refresh();
+        });
+
+        if ($result instanceof JsonResponse) {
+            return $result;
         }
 
-        if (! in_array($campaign->status, ['queued', 'running'], true)) {
-            return response()->json(['message' => 'Only a queued or running campaign can be paused.', 'status' => $campaign->status], 409);
-        }
+        $this->cancelInFlightCalls($result, 'pending', 'Campaign paused by user.');
 
-        $campaign->update(['status' => 'paused', 'paused_at' => now()]);
-
-        return new CampaignResource($campaign->refresh());
+        return new CampaignResource($result->refresh());
     }
 
     public function resume(Request $request, Campaign $campaign): CampaignResource|JsonResponse
@@ -207,16 +206,15 @@ class CampaignController extends Controller
     public function stop(Request $request, Campaign $campaign): CampaignResource|JsonResponse
     {
         $this->ensureCanManage($request, $campaign);
-        if ($campaign->status === 'stopped') {
-            return new CampaignResource($campaign);
-        }
-
-        if (! in_array($campaign->status, ['queued', 'running', 'paused'], true)) {
-            return response()->json(['message' => 'This campaign cannot be stopped.', 'status' => $campaign->status], 409);
-        }
-
-        DB::transaction(function () use ($campaign): void {
+        $result = DB::transaction(function () use ($campaign): Campaign|JsonResponse {
             $lockedCampaign = Campaign::query()->whereKey($campaign->id)->lockForUpdate()->firstOrFail();
+            if ($lockedCampaign->status === 'stopped') {
+                return $lockedCampaign;
+            }
+            if (! in_array($lockedCampaign->status, ['queued', 'running', 'paused'], true)) {
+                return response()->json(['message' => 'This campaign cannot be stopped.', 'status' => $lockedCampaign->status], 409);
+            }
+
             $lockedCampaign->update(['status' => 'stopped', 'stopped_at' => now()]);
             CampaignContact::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->update([
                 'status' => 'cancelled',
@@ -224,14 +222,17 @@ class CampaignController extends Controller
                 'updated_at' => now(),
             ]);
 
-            $hasInFlightCall = DB::table('calls')->where('campaign_id', $campaign->id)
-                ->whereIn('status', ['dialing', 'in_progress'])->exists();
-            if (! $hasInFlightCall) {
-                $this->releaseResources($lockedCampaign);
-            }
+            return $lockedCampaign->refresh();
         });
 
-        return new CampaignResource($campaign->refresh()->load('agent:id,name'));
+        if ($result instanceof JsonResponse) {
+            return $result;
+        }
+
+        $this->cancelInFlightCalls($result, 'cancelled', 'Campaign stopped by user.');
+        $this->releaseResources($result);
+
+        return new CampaignResource($result->refresh()->load('agent:id,name'));
     }
 
     public function progress(Request $request, Campaign $campaign): JsonResponse
@@ -325,16 +326,10 @@ class CampaignController extends Controller
         ]);
     }
 
-    public function contacts(Request $request, Campaign $campaign): AnonymousResourceCollection
+    public function contacts(CampaignContactsRequest $request, Campaign $campaign): AnonymousResourceCollection
     {
         $this->ensureCanView($request, $campaign);
-        $filters = $request->validate([
-            'search' => ['sometimes', 'string', 'max:255'],
-            'status' => ['sometimes', 'in:pending,dialing,in_progress,ended,declined,unanswered,failed,cancelled'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:phone_e164,status,attempts,duration_seconds,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
 
         $query = CampaignContact::query()->where('campaign_id', $campaign->id);
 
@@ -448,15 +443,15 @@ class CampaignController extends Controller
     /**
      * @return array<int, string>
      */
-    private function organizationIdsForUser(Request $request): array
+    private function organizationIdsForUser(Request $request, ?string $organizationId = null): array
     {
         abort_unless($request->user()?->account_type === 'organization', 403);
 
         $query = Organization::query()->whereHas('users', fn (Builder $builder) => $builder
             ->where('user_id', $request->user()->id)->where('status', 'active'));
 
-        if ($request->filled('organization_id')) {
-            $query->whereKey($request->string('organization_id')->toString());
+        if ($organizationId !== null) {
+            $query->whereKey($organizationId);
         }
 
         return $query->pluck('organizations.id')->all();
@@ -466,6 +461,53 @@ class CampaignController extends Controller
     {
         DB::table('agent_campaign_locks')->where('campaign_id', $campaign->id)->delete();
         DB::table('active_campaign_numbers')->where('campaign_id', $campaign->id)->delete();
+    }
+
+    private function cancelInFlightCalls(Campaign $campaign, string $contactStatus, string $reason): void
+    {
+        $callIds = Call::query()->where('campaign_id', $campaign->id)
+            ->whereIn('status', ['dialing', 'in_progress'])->pluck('id');
+
+        foreach ($callIds as $callId) {
+            DB::transaction(function () use ($callId, $contactStatus, $reason): void {
+                $call = Call::query()->whereKey($callId)->lockForUpdate()->first();
+                if ($call === null || ! in_array($call->status, ['dialing', 'in_progress'], true)) {
+                    return;
+                }
+
+                $call->update([
+                    'status' => 'cancelled',
+                    'ended_at' => now(),
+                    'failure_reason' => $reason,
+                ]);
+                CallLedgerEntry::query()->firstOrCreate(
+                    ['call_id' => $call->id],
+                    [
+                        'organization_id' => $call->organization_id,
+                        'agent_id' => $call->agent_id,
+                        'currency' => Organization::query()->whereKey($call->organization_id)->value('currency') ?? 'INR',
+                        'revenue_minor' => 0,
+                        'cost_minor' => 0,
+                        'profit_minor' => 0,
+                        'credits_charged' => 0,
+                        'revenue_rate_minor' => $call->revenue_rate_minor,
+                        'cost_per_minute_minor' => $call->cost_per_minute_minor,
+                    ],
+                );
+                CampaignContact::query()->whereKey($call->campaign_contact_id)->update([
+                    'status' => $contactStatus,
+                    'last_failure_reason' => $contactStatus === 'cancelled' ? $reason : null,
+                    'completed_at' => $contactStatus === 'cancelled' ? now() : null,
+                    'updated_at' => now(),
+                ]);
+                DB::table('organization_call_slots')->where('call_id', $call->id)->update([
+                    'call_id' => null,
+                    'acquired_at' => null,
+                    'lease_expires_at' => null,
+                    'updated_at' => now(),
+                ]);
+            });
+        }
     }
 
     private function spreadsheetSafe(string $value): string

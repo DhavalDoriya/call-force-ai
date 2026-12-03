@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\WalletTransactionsRequest;
 use App\Http\Resources\Api\V1\WalletResource;
 use App\Http\Resources\Api\V1\WalletTransactionResource;
 use App\Models\Organization;
@@ -23,14 +24,10 @@ class WalletController extends Controller
         return new WalletResource($wallet);
     }
 
-    public function transactions(Request $request): AnonymousResourceCollection
+    public function transactions(WalletTransactionsRequest $request): AnonymousResourceCollection
     {
         $organization = $this->organizationForRequest($request);
-        $filters = $request->validate([
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:created_at,type,credits_delta,balance_after'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
 
         return WalletTransactionResource::collection(WalletTransaction::query()
             ->where('organization_id', $organization->id)

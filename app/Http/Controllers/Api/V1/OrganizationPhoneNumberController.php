@@ -3,17 +3,17 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\OrganizationPhoneNumberIndexRequest;
 use App\Http\Resources\Api\V1\OrganizationPhoneNumberResource;
 use App\Models\OrganizationPhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class OrganizationPhoneNumberController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(OrganizationPhoneNumberIndexRequest $request): AnonymousResourceCollection
     {
-        abort_unless($request->user()?->account_type === 'organization' && $request->user()?->status === 'active', 403);
+        $filters = $request->validated();
 
         $query = OrganizationPhoneNumber::query()->where('status', 'active')
             ->whereIn('direction', ['outbound', 'both'])
@@ -21,11 +21,11 @@ class OrganizationPhoneNumberController extends Controller
             ->whereHas('organization.users', fn (Builder $builder) => $builder
                 ->where('user_id', $request->user()->id)->where('status', 'active'));
 
-        if ($request->filled('organization_id')) {
-            $query->where('organization_id', $request->string('organization_id')->toString());
+        if (isset($filters['organization_id'])) {
+            $query->where('organization_id', $filters['organization_id']);
         }
 
         return OrganizationPhoneNumberResource::collection($query->orderByDesc('is_default')->orderBy('phone_e164')
-            ->paginate(min(max($request->integer('per_page', 10), 1), 100)));
+            ->paginate($filters['per_page'] ?? 10));
     }
 }

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\DashboardFinanceSeriesRequest;
+use App\Http\Requests\Api\V1\DashboardSummaryRequest;
 use App\Models\Agent;
 use App\Models\Call;
 use App\Models\Organization;
@@ -13,9 +15,9 @@ use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function summary(Request $request, CallFinanceService $finance): JsonResponse
+    public function summary(DashboardSummaryRequest $request, CallFinanceService $finance): JsonResponse
     {
-        $validated = $request->validate(['period' => ['sometimes', 'in:30d,90d,6m,12m']]);
+        $validated = $request->validated();
         $timezone = (string) config('app.timezone');
         $now = CarbonImmutable::now($timezone);
         $startOfMonthUtc = $now->startOfMonth()->utc();
@@ -62,15 +64,11 @@ class DashboardController extends Controller
         return response()->json(['data' => $summary]);
     }
 
-    public function financeSeries(Request $request, CallFinanceService $finance): JsonResponse
+    public function financeSeries(DashboardFinanceSeriesRequest $request, CallFinanceService $finance): JsonResponse
     {
         abort_unless($this->canViewFinance($request), 403);
 
-        $validated = $request->validate([
-            'period' => ['sometimes', 'in:30d,90d,6m,12m'],
-            'from' => ['sometimes', 'date'],
-            'to' => ['sometimes', 'date', 'after_or_equal:from'],
-        ]);
+        $validated = $request->validated();
         $timezone = (string) config('app.timezone');
         $now = CarbonImmutable::now($timezone);
         $period = $validated['period'] ?? '12m';

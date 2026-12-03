@@ -3,35 +3,31 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\IndexAgentRequest;
 use App\Http\Requests\Api\V1\StoreAgentRequest;
 use App\Http\Requests\Api\V1\UpdateAgentRequest;
 use App\Http\Resources\Api\V1\AgentResource;
 use App\Models\Agent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
 class AgentController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexAgentRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->validate([
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:name,code,status,call_direction,call_type,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
         $query = Agent::query()->with('organization:id,name');
 
         foreach (['organization_id', 'status', 'call_direction', 'call_type'] as $filter) {
-            if ($request->filled($filter)) {
-                $query->where($filter, $request->input($filter));
+            if (isset($filters[$filter])) {
+                $query->where($filter, $filters[$filter]);
             }
         }
 
-        if ($request->filled('search')) {
-            $search = $request->string('search')->trim()->toString();
+        if (isset($filters['search'])) {
+            $search = trim($filters['search']);
             $query->where(fn (Builder $builder) => $builder->where('name', 'like', "%{$search}%")
                 ->orWhere('code', 'like', "%{$search}%"));
         }

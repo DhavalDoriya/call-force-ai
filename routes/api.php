@@ -127,6 +127,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('/wallet', [WalletController::class, 'show'])->name('wallet.show');
         Route::get('/wallet/transactions', [WalletController::class, 'transactions'])->name('wallet.transactions');
         Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('/payments/{payment}/refresh', [PaymentController::class, 'refreshPending'])->middleware('throttle:10,1')->name('payments.refresh');
         Route::post('/checkout-sessions', [PaymentController::class, 'checkout'])
             ->middleware('throttle:10,1')->name('checkout-sessions.store');
         Route::get('/payments/{payment}', [PaymentController::class, 'show'])->name('payments.show');

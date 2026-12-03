@@ -7,6 +7,9 @@ export const billingApi = {
     packages(admin = false, filters: Filters = {}): Promise<PaginatedResponse<Package>> {
         return api.getPage(`${admin ? '/admin' : '/organization'}/packages${queryString(filters)}`);
     },
+    availablePackages(): Promise<ApiResponse<Package[]>> {
+        return api.get('/organization/packages');
+    },
     savePackage(input: PackageInput | Partial<PackageInput>, id?: string): Promise<ApiResponse<Package>> {
         return id ? api.patch(`/admin/packages/${id}`, input) : api.post('/admin/packages', input);
     },
@@ -15,6 +18,9 @@ export const billingApi = {
     },
     payments(admin = false, page = 1, organizationId?: string, filters: Filters = {}): Promise<PaginatedResponse<Payment>> {
         return api.getPage(`${admin ? '/admin' : '/organization'}/payments${queryString({ ...filters, page, organization_id: organizationId })}`);
+    },
+    refreshPendingPayment(id: string): Promise<ApiResponse<Payment>> {
+        return api.post(`/organization/payments/${id}/refresh`);
     },
     exportPayments(filters: Filters = {}): Promise<void> {
         return api.download(`/admin/payments/export${queryString(filters)}`, 'payments.csv');

@@ -4,7 +4,9 @@ namespace App\Payments;
 
 use App\Contracts\PaymentGateway;
 use App\Models\Payment;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\RequestException;
 use RuntimeException;
 
 class StripePaymentGateway implements PaymentGateway
@@ -56,6 +58,58 @@ class StripePaymentGateway implements PaymentGateway
         }
 
         return new CheckoutSession($response['id'], $response['url']);
+    }
+
+    /**
+     * @param  array{secret_key?: string, webhook_secret?: string}  $credentials
+     * @return array{id: string, status: string, payment_status: string, amount_total: int, currency: string, payment_intent: ?string, metadata: array<string, string>}
+     */
+    public function retrieveCheckoutSession(string $sessionId, array $credentials = []): array
+    {
+        $secretKey = $credentials['secret_key'] ?? config('services.stripe.secret');
+
+        if (! is_string($secretKey) || $secretKey === '') {
+            throw new RuntimeException('Stripe is not configured for payment status checks.');
+        }
+
+        try {
+            $response = $this->http
+                ->baseUrl('https://api.stripe.com/v1')
+                ->withToken($secretKey)
+                ->connectTimeout(5)
+                ->timeout(10)
+                ->get('/checkout/sessions/'.rawurlencode($sessionId))
+                ->throw()
+                ->json();
+        } catch (ConnectionException|RequestException) {
+            throw new RuntimeException('Could not fetch the checkout status from Stripe. Try again later.');
+        }
+
+        if (! is_array($response)
+            || ! is_string($response['id'] ?? null)
+            || ! is_string($response['status'] ?? null)
+            || ! is_string($response['payment_status'] ?? null)
+            || ! is_numeric($response['amount_total'] ?? null)
+            || ! is_string($response['currency'] ?? null)
+            || ! is_array($response['metadata'] ?? null)) {
+            throw new RuntimeException('Stripe returned an invalid checkout session.');
+        }
+
+        $metadata = array_filter(
+            $response['metadata'],
+            fn (mixed $value): bool => is_string($value),
+        );
+        $paymentIntent = $response['payment_intent'] ?? null;
+
+        return [
+            'id' => $response['id'],
+            'status' => $response['status'],
+            'payment_status' => $response['payment_status'],
+            'amount_total' => (int) $response['amount_total'],
+            'currency' => strtoupper($response['currency']),
+            'payment_intent' => is_string($paymentIntent) ? $paymentIntent : null,
+            'metadata' => $metadata,
+        ];
     }
 
     public function verifyWebhook(string $payload, string $signature, array $credentials = []): VerifiedPaymentEvent

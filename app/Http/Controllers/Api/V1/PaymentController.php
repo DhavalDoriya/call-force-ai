@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\AdminPaymentFiltersRequest;
 use App\Http\Requests\Api\V1\CreateCheckoutSessionRequest;
+use App\Http\Requests\Api\V1\IndexPaymentRequest;
 use App\Http\Resources\Api\V1\PaymentResource;
 use App\Models\Organization;
 use App\Models\Package;
@@ -22,18 +24,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaymentController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexPaymentRequest $request): AnonymousResourceCollection
     {
-        abort_unless($request->user()?->account_type === 'organization' && $request->user()?->status === 'active', 403);
-        $filters = $request->validate([
-            'organization_id' => ['sometimes', 'uuid'],
-            'status' => ['sometimes', 'in:pending,paid,failed,refunded'],
-            'from' => ['sometimes', 'date'],
-            'to' => ['sometimes', 'date', 'after_or_equal:from'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:package_name,amount_minor,credits,status,paid_at,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
         $organizationIds = $this->organizationIds($request);
         $query = Payment::query()->whereIn('organization_id', $organizationIds);
 
@@ -84,6 +77,22 @@ class PaymentController extends Controller
         ], 201);
     }
 
+    public function refreshPending(Request $request, Payment $payment, PaymentService $payments): PaymentResource|JsonResponse
+    {
+        abort_unless($request->user()?->account_type === 'organization' && $request->user()?->status === 'active', 403);
+        $canManageOrganization = Organization::query()->whereKey($payment->organization_id)->whereHas('users', fn ($query) => $query
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'active')
+            ->whereIn('role', ['owner', 'admin']))->exists();
+        abort_unless($canManageOrganization, 404);
+
+        try {
+            return new PaymentResource($payments->refreshPendingPayment($payment));
+        } catch (RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+    }
+
     public function show(Request $request, Payment $payment): PaymentResource
     {
         abort_unless($request->user()->organizations()
@@ -112,23 +121,19 @@ class PaymentController extends Controller
         return response()->json(['data' => $result]);
     }
 
-    public function adminIndex(Request $request): AnonymousResourceCollection
+    public function adminIndex(AdminPaymentFiltersRequest $request): AnonymousResourceCollection
     {
-        $pagination = $request->validate([
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:package_name,amount_minor,credits,status,paid_at,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
-        $query = $this->adminPaymentQuery($request)->with('organization:id,name');
+        $filters = $request->validated();
+        $query = $this->adminPaymentQuery($filters)->with('organization:id,name');
 
         return PaymentResource::collection($query
-            ->orderBy($pagination['sort_by'] ?? 'created_at', $pagination['sort_dir'] ?? 'desc')
-            ->orderBy('id')->paginate($pagination['per_page'] ?? 10));
+            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')
+            ->orderBy('id')->paginate($filters['per_page'] ?? 10));
     }
 
-    public function adminExport(Request $request): StreamedResponse
+    public function adminExport(AdminPaymentFiltersRequest $request): StreamedResponse
     {
-        $query = $this->adminPaymentQuery($request)->with('organization:id,name')->orderBy('id');
+        $query = $this->adminPaymentQuery($request->validated())->with('organization:id,name')->orderBy('id');
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'w');
@@ -155,24 +160,9 @@ class PaymentController extends Controller
         }, 'payments.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    private function adminPaymentQuery(Request $request): Builder
+    /** @param array<string, mixed> $filters */
+    private function adminPaymentQuery(array $filters): Builder
     {
-        $role = strtolower(str_replace(' ', '_', (string) $request->user()?->role));
-        abort_unless($request->user()?->account_type === 'staff'
-            && $request->user()?->status === 'active'
-            && in_array($role, ['super_admin', 'finance'], true), 403);
-
-        $filters = $request->validate([
-            'organization_id' => ['sometimes', 'uuid', 'exists:organizations,id'],
-            'organization' => ['sometimes', 'string', 'max:255'],
-            'status' => ['sometimes', 'in:pending,paid,failed,refunded'],
-            'provider' => ['sometimes', 'string', 'max:32'],
-            'from' => ['sometimes', 'date'],
-            'to' => ['sometimes', 'date', 'after_or_equal:from'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:package_name,amount_minor,credits,status,paid_at,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
         $query = Payment::query();
 
         foreach (['organization_id', 'status', 'provider'] as $field) {

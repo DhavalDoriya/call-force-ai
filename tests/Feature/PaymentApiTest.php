@@ -97,6 +97,102 @@ class PaymentApiTest extends TestCase
         $this->assertSame(0, WalletTransaction::query()->count());
     }
 
+    public function test_expired_checkout_refresh_does_not_overwrite_a_concurrent_paid_webhook(): void
+    {
+        $user = User::factory()->create(['account_type' => 'organization']);
+        $organization = Organization::factory()->create();
+        OrganizationUser::query()->create([
+            'organization_id' => $organization->id,
+            'user_id' => $user->id,
+            'role' => 'owner',
+            'status' => 'active',
+        ]);
+        $payment = Payment::query()->create([
+            'organization_id' => $organization->id,
+            'provider' => 'stripe',
+            'provider_session_id' => 'cs_test_refresh_race',
+            'idempotency_key' => 'refresh-race',
+            'status' => 'pending',
+            'package_name' => 'Starter',
+            'amount_minor' => 10000,
+            'currency' => 'INR',
+            'credits' => 25,
+        ]);
+        config()->set('services.stripe.secret', 'sk_test_demo');
+        Http::fake([
+            'api.stripe.com/v1/checkout/sessions/*' => function () use ($payment, $organization) {
+                $payment->update(['status' => 'paid']);
+
+                return Http::response([
+                    'id' => 'cs_test_refresh_race',
+                    'status' => 'expired',
+                    'payment_status' => 'unpaid',
+                    'amount_total' => 10000,
+                    'currency' => 'inr',
+                    'payment_intent' => null,
+                    'metadata' => [
+                        'payment_id' => $payment->id,
+                        'organization_id' => $organization->id,
+                    ],
+                ]);
+            },
+        ]);
+
+        $this->actingAs($user)->postJson('/api/v1/organization/payments/'.$payment->id.'/refresh')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'paid');
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'paid']);
+    }
+
+    public function test_refreshing_a_paid_checkout_credits_the_wallet_once(): void
+    {
+        $user = User::factory()->create(['account_type' => 'organization']);
+        $organization = Organization::factory()->create();
+        OrganizationUser::query()->create([
+            'organization_id' => $organization->id,
+            'user_id' => $user->id,
+            'role' => 'owner',
+            'status' => 'active',
+        ]);
+        $payment = Payment::query()->create([
+            'organization_id' => $organization->id,
+            'provider' => 'stripe',
+            'provider_session_id' => 'cs_test_refresh_paid',
+            'idempotency_key' => 'refresh-paid',
+            'status' => 'pending',
+            'package_name' => 'Starter',
+            'amount_minor' => 10000,
+            'currency' => 'INR',
+            'credits' => 25,
+        ]);
+        config()->set('services.stripe.secret', 'sk_test_demo');
+        Http::fake([
+            'api.stripe.com/v1/checkout/sessions/*' => Http::response([
+                'id' => 'cs_test_refresh_paid',
+                'status' => 'complete',
+                'payment_status' => 'paid',
+                'amount_total' => 10000,
+                'currency' => 'inr',
+                'payment_intent' => 'pi_test_refresh_paid',
+                'metadata' => [
+                    'payment_id' => $payment->id,
+                    'organization_id' => $organization->id,
+                ],
+            ]),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/v1/organization/payments/'.$payment->id.'/refresh')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'paid');
+        $this->postJson('/api/v1/organization/payments/'.$payment->id.'/refresh')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'paid');
+
+        $this->assertDatabaseHas('wallets', ['organization_id' => $organization->id, 'balance_credits' => 25]);
+        $this->assertSame(1, WalletTransaction::query()->where('payment_id', $payment->id)->count());
+        Http::assertSentCount(1);
+    }
+
     public function test_super_admin_can_configure_provider_without_exposing_secrets(): void
     {
         $admin = User::factory()->create([

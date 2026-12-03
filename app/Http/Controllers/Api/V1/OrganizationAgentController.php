@@ -3,17 +3,17 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\OrganizationAgentIndexRequest;
 use App\Http\Resources\Api\V1\AgentResource;
 use App\Models\Agent;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class OrganizationAgentController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(OrganizationAgentIndexRequest $request): AnonymousResourceCollection
     {
-        abort_unless($request->user()?->account_type === 'organization' && $request->user()?->status === 'active', 403);
+        $filters = $request->validated();
         $query = Agent::query()->with('organization:id,name')
             ->where('status', 'active')
             ->whereIn('call_direction', ['outbound', 'both'])
@@ -21,10 +21,10 @@ class OrganizationAgentController extends Controller
             ->whereHas('organization.users', fn (Builder $builder) => $builder
                 ->where('user_id', $request->user()->id)->where('status', 'active'));
 
-        if ($request->filled('organization_id')) {
-            $query->where('organization_id', $request->string('organization_id')->toString());
+        if (isset($filters['organization_id'])) {
+            $query->where('organization_id', $filters['organization_id']);
         }
 
-        return AgentResource::collection($query->orderBy('name')->paginate(min(max($request->integer('per_page', 10), 1), 100)));
+        return AgentResource::collection($query->orderBy('name')->paginate($filters['per_page'] ?? 10));
     }
 }

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\BulkOrganizationActionRequest;
+use App\Http\Requests\Api\V1\ExportOrganizationRequest;
+use App\Http\Requests\Api\V1\IndexOrganizationRequest;
 use App\Http\Requests\Api\V1\StoreOrganizationRequest;
 use App\Http\Requests\Api\V1\UpdateOrganizationRequest;
 use App\Http\Resources\Api\V1\AgentResource;
@@ -18,20 +21,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrganizationController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexOrganizationRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->validate([
-            'search' => ['sometimes', 'string', 'max:255'],
-            'status' => ['sometimes', 'in:active,inactive,suspended'],
-            'created_from' => ['sometimes', 'date'],
-            'created_to' => ['sometimes', 'date', 'after_or_equal:created_from'],
-            'sms_enabled' => ['sometimes', 'boolean'],
-            'call_transfer_enabled' => ['sometimes', 'boolean'],
-            'caller_memory_enabled' => ['sometimes', 'boolean'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:name,created_at,status,agents_count'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
         $query = $this->filteredOrganizations($filters)->withCount('agents');
         $sortBy = $filters['sort_by'] ?? 'created_at';
         $sortDirection = $filters['sort_dir'] ?? 'desc';
@@ -147,14 +139,9 @@ class OrganizationController extends Controller
         ]);
     }
 
-    public function bulkAction(Request $request): JsonResponse
+    public function bulkAction(BulkOrganizationActionRequest $request): JsonResponse
     {
-        $data = $request->validate([
-            'action' => ['required', 'in:activate,deactivate,delete'],
-            'ids' => ['required', 'array', 'min:1', 'max:100'],
-            'ids.*' => ['required', 'uuid'],
-            'confirmed' => ['required_if:action,delete', 'accepted'],
-        ]);
+        $data = $request->validated();
         $results = [];
 
         foreach ($data['ids'] as $id) {
@@ -184,17 +171,9 @@ class OrganizationController extends Controller
         return response()->json(['data' => $results]);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(ExportOrganizationRequest $request): StreamedResponse
     {
-        $filters = $request->validate([
-            'search' => ['sometimes', 'string', 'max:255'],
-            'status' => ['sometimes', 'in:active,inactive,suspended'],
-            'created_from' => ['sometimes', 'date'],
-            'created_to' => ['sometimes', 'date', 'after_or_equal:created_from'],
-            'sms_enabled' => ['sometimes', 'boolean'],
-            'call_transfer_enabled' => ['sometimes', 'boolean'],
-            'caller_memory_enabled' => ['sometimes', 'boolean'],
-        ]);
+        $filters = $request->validated();
         $query = $this->filteredOrganizations($filters)->orderBy('name');
 
         return response()->streamDownload(function () use ($query): void {

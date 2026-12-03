@@ -13,6 +13,7 @@ export function GatewayPage({ notify }: SectionProps) {
     const [busy, setBusy] = React.useState(false);
     const [testing, setTesting] = React.useState(false);
     const [confirmSave, setConfirmSave] = React.useState(false);
+    const [testResult, setTestResult] = React.useState<{ success: boolean; message: string; accountName?: string } | null>(null);
 
     React.useEffect(() => {
         void billingApi.gateway().then((response) => {
@@ -49,9 +50,13 @@ export function GatewayPage({ notify }: SectionProps) {
         setError('');
         try {
             const response = await billingApi.testGateway({ provider: String(form.provider), secret_key: String(form.secret_key ?? '') });
-            notify(response.data.account_name ? `Connected to ${response.data.account_name}.` : response.data.message);
+            setTestResult({
+                success: true,
+                message: response.data.message,
+                ...(response.data.account_name ? { accountName: response.data.account_name } : {}),
+            });
         } catch (reason) {
-            notify(Common.message(reason), true);
+            setTestResult({ success: false, message: Common.message(reason) });
         } finally {
             setTesting(false);
         }
@@ -71,6 +76,13 @@ export function GatewayPage({ notify }: SectionProps) {
             <div className="cf-gateway-actions"><button className="cf-button cf-button--info" disabled={busy} type="submit"><Common.Icon name="check" size={16}/>{busy ? 'Saving…' : 'Update settings'}</button><button className={Common.secondaryButton} disabled={testing} onClick={() => void testConnection()} type="button"><Common.Icon name="gateway" size={16}/>{testing ? 'Testing…' : 'Test connection'}</button></div>
         </form>
         <Common.ConfirmationDialog description="Update the saved payment gateway settings? New checkout sessions will use the selected configuration when enabled." onCancel={() => setConfirmSave(false)} onConfirm={() => { setConfirmSave(false); void save(); }} open={confirmSave} title="Confirm gateway update" confirmLabel="Update settings" busy={busy}/>
+        <Common.AccessibleDialog description="Result of testing the payment gateway connection." onClose={() => setTestResult(null)} open={testResult !== null} title={testResult?.success ? 'Connection successful' : 'Connection failed'}>
+            {testResult && <div className="space-y-3">
+                <p>{testResult.message}</p>
+                {testResult.accountName && <p className="cf-profile-muted">Connected account: {testResult.accountName}</p>}
+                <div className="cf-dialog__actions"><button className={Common.buttonClass} onClick={() => setTestResult(null)} type="button">Close</button></div>
+            </div>}
+        </Common.AccessibleDialog>
     </>;
 }
 

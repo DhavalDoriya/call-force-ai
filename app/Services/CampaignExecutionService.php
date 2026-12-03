@@ -316,6 +316,53 @@ final class CampaignExecutionService
                 return;
             }
 
+            if (in_array($campaign->status, ['paused', 'stopped'], true)) {
+                $contactStatus = $campaign->status === 'stopped' ? 'cancelled' : 'pending';
+                $reason = $campaign->status === 'stopped' ? 'Campaign stopped by user.' : 'Campaign paused by user.';
+
+                $call->update([
+                    'status' => 'cancelled',
+                    'ended_at' => now(),
+                    'failure_reason' => $reason,
+                ]);
+                $contact->update([
+                    'status' => $contactStatus,
+                    'last_failure_reason' => $contactStatus === 'cancelled' ? $reason : null,
+                    'completed_at' => $contactStatus === 'cancelled' ? now() : null,
+                ]);
+                CallLedgerEntry::query()->firstOrCreate(
+                    ['call_id' => $call->id],
+                    [
+                        'organization_id' => $call->organization_id,
+                        'agent_id' => $call->agent_id,
+                        'currency' => Organization::query()->whereKey($call->organization_id)->value('currency') ?? 'INR',
+                        'revenue_minor' => 0,
+                        'cost_minor' => 0,
+                        'profit_minor' => 0,
+                        'credits_charged' => 0,
+                        'revenue_rate_minor' => $call->revenue_rate_minor,
+                        'cost_per_minute_minor' => $call->cost_per_minute_minor,
+                    ],
+                );
+                DB::table('organization_call_slots')->where('call_id', $call->id)->update([
+                    'call_id' => null,
+                    'acquired_at' => null,
+                    'lease_expires_at' => null,
+                    'updated_at' => now(),
+                ]);
+
+                if ($campaign->status === 'stopped') {
+                    CampaignContact::query()->where('campaign_id', $campaign->id)->where('status', 'pending')->update([
+                        'status' => 'cancelled',
+                        'completed_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                    $this->releaseCampaignResources($campaign);
+                }
+
+                return;
+            }
+
             $call->update(['status' => 'in_progress']);
             $status = $outcome->status;
             $duration = $outcome->durationSeconds;

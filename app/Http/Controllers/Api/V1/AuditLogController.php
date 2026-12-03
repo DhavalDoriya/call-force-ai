@@ -3,27 +3,16 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\IndexAuditLogRequest;
 use App\Models\AuditLog;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class AuditLogController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexAuditLogRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->validate([
-            'action' => ['sometimes', 'string', 'max:100'],
-            'entity_type' => ['sometimes', 'string', 'max:255'],
-            'entity_id' => ['sometimes', 'uuid'],
-            'user_id' => ['sometimes', 'uuid', 'exists:users,id'],
-            'actor' => ['sometimes', 'string', 'max:255'],
-            'from' => ['sometimes', 'date'],
-            'to' => ['sometimes', 'date', 'after_or_equal:from'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:created_at,action,entity_type'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
 
         $query = AuditLog::query()->with('user:id,name,email');
         foreach (['action', 'entity_type', 'entity_id', 'user_id'] as $field) {

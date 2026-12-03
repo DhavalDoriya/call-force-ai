@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\TestPaymentGatewayRequest;
 use App\Http\Requests\Api\V1\UpdatePaymentGatewaySettingRequest;
 use App\Http\Resources\Api\V1\PaymentGatewaySettingResource;
 use App\Models\PaymentGatewaySetting;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PaymentGatewaySettingController extends Controller
@@ -56,12 +56,9 @@ class PaymentGatewaySettingController extends Controller
         return response()->json(['data' => new PaymentGatewaySettingResource($setting)]);
     }
 
-    public function test(Request $request, HttpFactory $http): JsonResponse
+    public function test(TestPaymentGatewayRequest $request, HttpFactory $http): JsonResponse
     {
-        $values = $request->validate([
-            'provider' => ['required', 'in:stripe'],
-            'secret_key' => ['nullable', 'string', 'max:500'],
-        ]);
+        $values = $request->validated();
         $setting = PaymentGatewaySetting::query()->where('provider', $values['provider'])->first();
         $secretKey = filled($values['secret_key'] ?? null)
             ? $values['secret_key']

@@ -10,6 +10,7 @@ use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use App\Models\WebhookEvent;
 use App\Payments\PaymentGatewayManager;
+use App\Payments\VerifiedPaymentEvent;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -114,6 +115,84 @@ class PaymentService
             return ['status' => 'ignored', 'payment_id' => null];
         }
 
+        return $this->creditVerifiedPayment($provider, $event, $webhookEvent);
+    }
+
+    public function refreshPendingPayment(Payment $payment): Payment
+    {
+        if ($payment->status !== 'pending') {
+            return $payment->refresh();
+        }
+
+        if (! is_string($payment->provider_session_id) || $payment->provider_session_id === '') {
+            throw new RuntimeException('This pending payment has no checkout session to refresh.');
+        }
+
+        $setting = PaymentGatewaySetting::query()->where('provider', $payment->provider)->first();
+        $session = $this->gateways->driver($payment->provider)->retrieveCheckoutSession(
+            $payment->provider_session_id,
+            $this->credentials($setting),
+        );
+        $metadata = $session['metadata'];
+
+        if ($session['id'] !== $payment->provider_session_id
+            || $session['amount_total'] !== $payment->amount_minor
+            || $session['currency'] !== strtoupper($payment->currency)
+            || ($metadata['payment_id'] ?? null) !== $payment->id
+            || ($metadata['organization_id'] ?? null) !== $payment->organization_id
+            || ($payment->package_id !== null && ($metadata['package_id'] ?? null) !== $payment->package_id)) {
+            throw new RuntimeException('Stripe checkout details do not match this payment.');
+        }
+
+        if ($session['status'] === 'complete' && $session['payment_status'] === 'paid') {
+            $event = new VerifiedPaymentEvent(
+                eventId: 'manual_sync_'.$payment->id,
+                eventType: 'checkout.session.completed',
+                paymentId: $payment->id,
+                checkoutSessionId: $session['id'],
+                amountMinor: $session['amount_total'],
+                currency: $session['currency'],
+                organizationId: $payment->organization_id,
+                packageId: $payment->package_id,
+                providerPaymentId: $session['payment_intent'],
+                paid: true,
+            );
+            $webhookEvent = WebhookEvent::query()->firstOrCreate(
+                ['provider' => $payment->provider, 'event_id' => $event->eventId],
+                ['event_type' => 'manual.checkout_session.sync', 'status' => 'received', 'attempts' => 1],
+            );
+
+            if (in_array($webhookEvent->status, ['processed', 'ignored', 'quarantined'], true)) {
+                return $payment->refresh();
+            }
+
+            if (! $webhookEvent->wasRecentlyCreated) {
+                $webhookEvent->update(['attempts' => $webhookEvent->attempts + 1]);
+            }
+
+            $this->creditVerifiedPayment($payment->provider, $event, $webhookEvent);
+
+            return $payment->refresh();
+        }
+
+        if ($session['status'] === 'expired') {
+            DB::transaction(function () use ($payment): void {
+                $lockedPayment = Payment::query()->whereKey($payment->id)->lockForUpdate()->first();
+
+                if ($lockedPayment?->status === 'pending') {
+                    $lockedPayment->update(['status' => 'failed']);
+                }
+            });
+        }
+
+        return $payment->refresh();
+    }
+
+    /**
+     * @return array{status: string, payment_id: ?string}
+     */
+    private function creditVerifiedPayment(string $provider, VerifiedPaymentEvent $event, WebhookEvent $webhookEvent): array
+    {
         return DB::transaction(function () use ($event, $webhookEvent, $provider): array {
             $payment = Payment::query()->whereKey($event->paymentId)->lockForUpdate()->first();
 

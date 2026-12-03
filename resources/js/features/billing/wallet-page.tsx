@@ -13,6 +13,7 @@ export function WalletPage({ notify, organizationId }: SectionProps) {
     const [payments, setPayments] = React.useState<Payment[]>([]);
     const [error, setError] = React.useState('');
     const [busy, setBusy] = React.useState(false);
+    const [refreshingPaymentId, setRefreshingPaymentId] = React.useState<string | null>(null);
     const [transactionPage, setTransactionPage] = React.useState(1);
     const [transactionLastPage, setTransactionLastPage] = React.useState(1);
     const [transactionPerPage, setTransactionPerPage] = React.useState(10);
@@ -29,7 +30,7 @@ export function WalletPage({ notify, organizationId }: SectionProps) {
             const [walletResponse, transactionResponse, packageResponse, paymentResponse] = await Promise.all([
                 billingApi.wallet(organizationId),
                 billingApi.walletTransactions(page, organizationId, { per_page: transactionPerPage }),
-                billingApi.packages(),
+                billingApi.availablePackages(),
                 billingApi.payments(false, 1, organizationId),
             ]);
 
@@ -63,6 +64,28 @@ export function WalletPage({ notify, organizationId }: SectionProps) {
         } catch (reason) {
             notify(Common.message(reason), true);
             setBusy(false);
+        }
+    };
+
+    const refreshPayment = async (payment: Payment): Promise<void> => {
+        setRefreshingPaymentId(payment.id);
+
+        try {
+            const response = await billingApi.refreshPendingPayment(payment.id);
+            if (response.data.status === 'paid') {
+                await load();
+            } else {
+                setPayments((current) => current.map((item) => item.id === payment.id ? response.data : item));
+            }
+            notify(response.data.status === 'paid'
+                ? 'Payment confirmed. Wallet credits have been added.'
+                : response.data.status === 'failed'
+                    ? 'This checkout session expired. Start a new purchase if needed.'
+                    : 'Payment is still pending. Check again in a moment.');
+        } catch (reason) {
+            notify(Common.message(reason), true);
+        } finally {
+            setRefreshingPaymentId(null);
         }
     };
 
@@ -111,7 +134,7 @@ export function WalletPage({ notify, organizationId }: SectionProps) {
             <Common.Pager page={transactionPage} lastPage={transactionLastPage} perPage={transactionPerPage} setPage={(nextPage) => void load(nextPage)} setPerPage={(size) => { setTransactionPerPage(size); setTransactionPage(1); }}/>
         </section> : <section aria-labelledby="wallet-payments-tab" className="cf-wallet-section cf-wallet-history-panel" id="wallet-payments-panel" role="tabpanel" tabIndex={0}>
             <div className="cf-wallet-section__heading"><div><h3>Payment history</h3><p>Package purchases and payment status.</p></div></div>
-            <Common.DataTable busy={busy} empty={!payments.length} headings={['Package', 'Amount', 'Status', 'Date']}><>{payments.map((payment) => <tr key={payment.id}><td>{payment.package_name}</td><td>{Common.money(payment.amount_minor, payment.currency)}</td><td><Common.StatusBadge value={payment.status}/></td><td>{new Date(payment.created_at).toLocaleDateString()}</td></tr>)}</></Common.DataTable>
+            <Common.DataTable busy={busy} empty={!payments.length} headings={['Package', 'Amount', 'Status', 'Date', 'Actions']}><>{payments.map((payment) => <tr key={payment.id}><td>{payment.package_name}</td><td>{Common.money(payment.amount_minor, payment.currency)}</td><td><Common.StatusBadge value={payment.status}/></td><td>{new Date(payment.created_at).toLocaleDateString()}</td><td>{payment.status === 'pending' ? <button className={Common.secondaryButton} disabled={refreshingPaymentId !== null} onClick={() => void refreshPayment(payment)} type="button">{refreshingPaymentId === payment.id ? 'Fetching…' : 'Fetch status'}</button> : '—'}</td></tr>)}</></Common.DataTable>
         </section>}
 
         <Common.ConfirmationDialog description={pendingPackage ? `Continue to checkout for ${pendingPackage.name} at ${Common.money(pendingPackage.price_minor, pendingPackage.currency)}?` : ''} onCancel={() => setPendingPackage(null)} onConfirm={() => { if (pendingPackage) void checkout(pendingPackage); setPendingPackage(null); }} open={Boolean(pendingPackage)} title="Confirm package purchase" confirmLabel="Continue to checkout" busy={busy}/>

@@ -6,6 +6,7 @@ use App\Models\Agent;
 use App\Models\Call;
 use App\Models\CallLedgerEntry;
 use App\Models\Campaign;
+use App\Models\CampaignContact;
 use App\Models\Organization;
 use App\Models\OrganizationPhoneNumber;
 use App\Models\OrganizationUser;
@@ -82,6 +83,43 @@ class CampaignApiTest extends TestCase
         $this->assertDatabaseHas('campaign_contacts', ['campaign_id' => $campaign->id, 'status' => 'cancelled']);
         $this->assertDatabaseMissing('agent_campaign_locks', ['campaign_id' => $campaign->id]);
         $this->assertDatabaseMissing('active_campaign_numbers', ['campaign_id' => $campaign->id]);
+    }
+
+    public function test_pausing_and_stopping_campaigns_cancel_in_flight_calls_consistently(): void
+    {
+        [$user, $organization, $pauseCampaign] = $this->campaignFixture();
+        $pauseCampaign->update(['status' => 'running']);
+        $pauseContact = $pauseCampaign->contacts()->create([
+            'organization_id' => $organization->id,
+            'phone_e164' => '+14155552671',
+            'status' => 'in_progress',
+            'attempts' => 1,
+        ]);
+        $pauseCall = $this->createInFlightCall($pauseCampaign, $pauseContact);
+
+        $this->actingAs($user)->postJson('/api/v1/organization/campaigns/'.$pauseCampaign->id.'/pause')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'paused');
+        $this->assertDatabaseHas('calls', ['id' => $pauseCall->id, 'status' => 'cancelled']);
+        $this->assertDatabaseHas('campaign_contacts', ['id' => $pauseContact->id, 'status' => 'pending']);
+        $this->assertDatabaseHas('call_ledger_entries', ['call_id' => $pauseCall->id, 'credits_charged' => 0]);
+
+        [$stopUser, $stopOrganization, $stopCampaign] = $this->campaignFixture();
+        $stopCampaign->update(['status' => 'running']);
+        $stopContact = $stopCampaign->contacts()->create([
+            'organization_id' => $stopOrganization->id,
+            'phone_e164' => '+14155552672',
+            'status' => 'in_progress',
+            'attempts' => 1,
+        ]);
+        $stopCall = $this->createInFlightCall($stopCampaign, $stopContact);
+
+        $this->actingAs($stopUser)->postJson('/api/v1/organization/campaigns/'.$stopCampaign->id.'/stop')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'stopped');
+        $this->assertDatabaseHas('calls', ['id' => $stopCall->id, 'status' => 'cancelled']);
+        $this->assertDatabaseHas('campaign_contacts', ['id' => $stopContact->id, 'status' => 'cancelled']);
+        $this->assertDatabaseHas('call_ledger_entries', ['call_id' => $stopCall->id, 'credits_charged' => 0]);
     }
 
     public function test_campaigns_are_not_visible_to_members_of_another_organization(): void
@@ -280,5 +318,19 @@ class CampaignApiTest extends TestCase
         ]);
 
         return [$user, $organization, $campaign];
+    }
+
+    private function createInFlightCall(Campaign $campaign, CampaignContact $contact): Call
+    {
+        return Call::query()->create([
+            'organization_id' => $campaign->organization_id,
+            'agent_id' => $campaign->agent_id,
+            'campaign_id' => $campaign->id,
+            'campaign_contact_id' => $contact->id,
+            'attempt_number' => 1,
+            'direction' => 'outbound',
+            'status' => 'in_progress',
+            'started_at' => now()->subMinute(),
+        ]);
     }
 }

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\ConfirmTwoFactorRequest;
+use App\Http\Requests\Api\V1\DisableTwoFactorRequest;
+use App\Http\Requests\Api\V1\VerifyTwoFactorLoginRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\User;
 use App\Services\TwoFactorAuthenticationService;
@@ -66,9 +69,9 @@ class TwoFactorController extends Controller
         ]]);
     }
 
-    public function confirm(Request $request, TwoFactorAuthenticationService $twoFactor): JsonResponse
+    public function confirm(ConfirmTwoFactorRequest $request, TwoFactorAuthenticationService $twoFactor): JsonResponse
     {
-        $validated = $request->validate(['code' => ['required', 'digits:6']]);
+        $validated = $request->validated();
         $user = $request->user();
         abort_unless($this->isSuperAdmin($user), 403);
 
@@ -92,12 +95,9 @@ class TwoFactorController extends Controller
         return response()->json(['data' => ['enabled' => true, 'recovery_codes' => $codes]]);
     }
 
-    public function verifyLogin(Request $request, TwoFactorAuthenticationService $twoFactor): JsonResponse
+    public function verifyLogin(VerifyTwoFactorLoginRequest $request, TwoFactorAuthenticationService $twoFactor): JsonResponse
     {
-        $validated = $request->validate([
-            'code' => ['required_without:recovery_code', 'nullable', 'digits:6'],
-            'recovery_code' => ['required_without:code', 'nullable', 'string', 'max:32'],
-        ]);
+        $validated = $request->validated();
         $pendingUserId = $request->session()->get('auth.pending_two_factor_user_id');
         $pendingAt = $request->session()->get('auth.pending_two_factor_at');
 
@@ -137,12 +137,9 @@ class TwoFactorController extends Controller
         return response()->json(['data' => new UserResource($user)]);
     }
 
-    public function disable(Request $request, TwoFactorAuthenticationService $twoFactor): JsonResponse
+    public function disable(DisableTwoFactorRequest $request, TwoFactorAuthenticationService $twoFactor): JsonResponse
     {
-        $validated = $request->validate([
-            'password' => ['required', 'string'],
-            'code' => ['required', 'digits:6'],
-        ]);
+        $validated = $request->validated();
         $user = $request->user();
         abort_unless($this->isSuperAdmin($user), 403);
 

@@ -111,10 +111,10 @@ export function ProfilePage({ user, notify }: SectionProps) {
                 </dl>
             </section>
 
-            <section aria-labelledby="profile-security-heading" className="cf-profile-card">
+            {canManageTwoFactor && <section aria-labelledby="profile-security-heading" className="cf-profile-card">
                 <p className="cf-profile-card__eyebrow">Security</p>
                 <h3 id="profile-security-heading">Two-factor authentication</h3>
-                {canManageTwoFactor ? <>
+                <>
                     {statusLoading ? <p role="status"><span className="cf-spinner"/>Checking security status…</p> : twoFactorStatus === null ? <p className="cf-profile-muted">Security status could not be loaded. Refresh the page to try again.</p> : twoFactorStatus.enabled ? <>
                         <p className="cf-profile-security-state is-enabled"><Common.Icon name="check" size={17}/>Two-factor authentication is enabled.</p>
                         {twoFactorStatus.confirmed_at && <p className="cf-profile-muted">Enabled {new Date(twoFactorStatus.confirmed_at).toLocaleDateString()}.</p>}
@@ -149,8 +149,8 @@ export function ProfilePage({ user, notify }: SectionProps) {
                             <div className="cf-dialog__actions"><button className={Common.secondaryButton} disabled={busy} onClick={() => { setDisableOpen(false); setError(''); }} type="button">Cancel</button><button className="cf-button cf-dialog__danger" disabled={busy}>{busy ? 'Disabling…' : 'Disable two-factor authentication'}</button></div>
                         </form>
                     </Common.AccessibleDialog>
-                </> : <p className="cf-profile-muted">Two-factor authentication settings are not available for this account.</p>}
-            </section>
+                </>
+            </section>}
         </div>
     </>;
 }

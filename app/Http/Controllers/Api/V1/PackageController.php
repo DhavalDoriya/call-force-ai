@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\IndexPackageRequest;
 use App\Http\Requests\Api\V1\StorePackageRequest;
 use App\Http\Requests\Api\V1\UpdatePackageRequest;
 use App\Http\Resources\Api\V1\PackageResource;
@@ -14,14 +15,9 @@ use Illuminate\Http\Response;
 
 class PackageController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexPackageRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->validate([
-            'status' => ['sometimes', 'in:active,inactive'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:name,price_minor,credits,sort_order,status,created_at'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
+        $filters = $request->validated();
         $query = Package::query();
 
         if (isset($filters['status'])) {

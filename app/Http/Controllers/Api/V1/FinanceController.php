@@ -3,17 +3,17 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\FinanceFiltersRequest;
 use App\Http\Resources\Api\V1\FinanceCallResource;
 use App\Services\CallFinanceService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FinanceController extends Controller
 {
-    public function calls(Request $request, CallFinanceService $finance): JsonResponse
+    public function calls(FinanceFiltersRequest $request, CallFinanceService $finance): JsonResponse
     {
-        $filters = $this->validatedFilters($request);
+        $filters = $request->validated();
         $query = $finance->query($filters)
             ->select([
                 'ledger.id as entry_id',
@@ -43,9 +43,9 @@ class FinanceController extends Controller
             ->response();
     }
 
-    public function organizations(Request $request, CallFinanceService $finance): JsonResponse
+    public function organizations(FinanceFiltersRequest $request, CallFinanceService $finance): JsonResponse
     {
-        $filters = $this->validatedFilters($request);
+        $filters = $request->validated();
         $perPage = min(max((int) ($filters['per_page'] ?? 10), 1), 100);
         $query = $finance->query($filters)
             ->select([
@@ -85,9 +85,9 @@ class FinanceController extends Controller
         ]);
     }
 
-    public function export(Request $request, CallFinanceService $finance): StreamedResponse
+    public function export(FinanceFiltersRequest $request, CallFinanceService $finance): StreamedResponse
     {
-        $filters = $this->validatedFilters($request);
+        $filters = $request->validated();
         $query = $finance->query($filters)
             ->select([
                 'ledger.call_id',
@@ -125,24 +125,6 @@ class FinanceController extends Controller
 
             fclose($output);
         }, 'finance-calls.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function validatedFilters(Request $request): array
-    {
-        return $request->validate([
-            'organization_id' => ['sometimes', 'uuid', 'exists:organizations,id'],
-            'agent_id' => ['sometimes', 'uuid', 'exists:agents,id'],
-            'status' => ['sometimes', 'string', 'in:queued,dialing,in_progress,ended,declined,unanswered,failed,cancelled'],
-            'from' => ['sometimes', 'date'],
-            'to' => ['sometimes', 'date', 'after_or_equal:from'],
-            'result' => ['sometimes', 'in:all,profit,loss'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'sort_by' => ['sometimes', 'in:occurred_at,revenue_minor,cost_minor,profit_minor,organization_name'],
-            'sort_dir' => ['sometimes', 'in:asc,desc'],
-        ]);
     }
 
     private function financeSortColumn(string $sortBy): string
