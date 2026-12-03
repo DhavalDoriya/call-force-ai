@@ -248,6 +248,15 @@ final class CampaignExecutionService
             return ['call_id' => null, 'busy' => false];
         }
 
+        $hasActiveCampaignCall = Call::query()
+            ->where('campaign_id', $campaign->id)
+            ->whereIn('status', ['dialing', 'in_progress'])
+            ->exists();
+
+        if ($hasActiveCampaignCall) {
+            return ['call_id' => null, 'busy' => true];
+        }
+
         $slot = $this->availableSlot($organization);
 
         if ($slot === null) {

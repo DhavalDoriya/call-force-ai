@@ -114,11 +114,16 @@ class PaymentController extends Controller
 
     public function adminIndex(Request $request): AnonymousResourceCollection
     {
+        $pagination = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'sort_by' => ['sometimes', 'in:package_name,amount_minor,credits,status,paid_at,created_at'],
+            'sort_dir' => ['sometimes', 'in:asc,desc'],
+        ]);
         $query = $this->adminPaymentQuery($request)->with('organization:id,name');
 
         return PaymentResource::collection($query
-            ->orderBy($request->input('sort_by', 'created_at'), $request->input('sort_dir', 'desc'))
-            ->orderBy('id')->paginate($request->integer('per_page', 10)));
+            ->orderBy($pagination['sort_by'] ?? 'created_at', $pagination['sort_dir'] ?? 'desc')
+            ->orderBy('id')->paginate($pagination['per_page'] ?? 10));
     }
 
     public function adminExport(Request $request): StreamedResponse

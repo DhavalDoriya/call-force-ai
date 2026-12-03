@@ -13,11 +13,11 @@ class TwoFactorAuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_totp_setup_enforces_super_admin_2fa_and_returns_recovery_codes_once(): void
+    public function test_totp_setup_is_optional_and_returns_recovery_codes_once(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
         $this->actingAs($admin)->getJson('/api/v1/admin/dashboard/summary')
-            ->assertForbidden()->assertJsonPath('code', 'two_factor_setup_required');
+            ->assertOk();
 
         $setup = $this->postJson('/api/v1/admin/two-factor/setup')->assertOk();
         $secret = $setup->json('data.secret');
@@ -52,8 +52,7 @@ class TwoFactorAuthenticationTest extends TestCase
             ->assertOk()->assertJsonPath('data.id', $admin->id);
         $this->getJson('/api/v1/admin/two-factor')->assertOk()
             ->assertJsonPath('data.setup_skipped', false);
-        $this->getJson('/api/v1/admin/dashboard/summary')->assertForbidden()
-            ->assertJsonPath('code', 'two_factor_setup_required');
+        $this->getJson('/api/v1/admin/dashboard/summary')->assertOk();
     }
 
     public function test_super_admin_login_requires_code_and_accepts_recovery_code_once(): void

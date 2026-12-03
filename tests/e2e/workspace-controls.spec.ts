@@ -77,6 +77,22 @@ async function mockWorkspace(page: Page, role: 'super_admin' | 'finance' | 'supp
             return;
         }
 
+        if (path === '/admin/dashboard/summary') {
+            const period = url.searchParams.get('period') ?? '12m';
+            await json(route, { data: {
+                organizations: { active: 35, inactive: 10, suspended: 5 },
+                active_agents: 150,
+                calls_this_month: 267,
+                calls_this_period: 267,
+                calls_previous_period: 220,
+                period: { key: period, from: '2026-01-01', to: '2026-12-03', previous_from: '2025-01-01', previous_to: '2025-12-31' },
+                finance_this_month: { revenue_minor: 182000, cost_minor: 237000, profit_minor: -55000 },
+                finance_this_period: { revenue_minor: 182000, cost_minor: 237000, profit_minor: -55000 },
+                finance_previous_period: { revenue_minor: 160000, cost_minor: 200000, profit_minor: -40000 },
+            } });
+            return;
+        }
+
         if (path === `/admin/organizations/${organizationId}/summary`) {
             await json(route, { data: { organization, agents: [agent], wallet: { balance_credits: 250, transactions: [] } } });
             return;
@@ -155,7 +171,17 @@ async function mockWorkspace(page: Page, role: 'super_admin' | 'finance' | 'supp
         }
 
         if (path === '/admin/dashboard/finance-series') {
-            await json(route, { data: [] });
+            const period = url.searchParams.get('period') ?? '12m';
+            const granularity = period === '30d' ? 'day' : period === '90d' ? 'week' : 'month';
+            const count = period === '30d' ? 30 : period === '90d' ? 13 : period === '6m' ? 6 : 12;
+            const today = new Date();
+            const data = Array.from({ length: count }, (_, index) => {
+                const bucketDate = new Date(today);
+                bucketDate.setDate(today.getDate() - (count - index - 1) * (granularity === 'day' ? 1 : granularity === 'week' ? 7 : 30));
+                const bucket = bucketDate.toISOString().slice(0, 10);
+                return { month: bucket.slice(0, 7), bucket, granularity, revenue_minor: 18000 + index * 100, cost_minor: 22000 + (index % 3) * 150, profit_minor: -4000 - (index % 3) * 50 };
+            });
+            await json(route, { data, meta: { period, granularity } });
             return;
         }
 
@@ -164,6 +190,47 @@ async function mockWorkspace(page: Page, role: 'super_admin' | 'finance' | 'supp
 }
 
 test.describe('shared workspace controls', () => {
+    test('dashboard period controls refresh period totals and keep the finance layout responsive', async ({ page }) => {
+        const summaryPeriods: string[] = [];
+        const seriesPeriods: string[] = [];
+        await mockWorkspace(page);
+        page.on('request', (request) => {
+            const url = new URL(request.url());
+            if (url.pathname === '/api/v1/admin/dashboard/summary') summaryPeriods.push(url.searchParams.get('period') ?? '');
+            if (url.pathname === '/api/v1/admin/dashboard/finance-series') seriesPeriods.push(url.searchParams.get('period') ?? '');
+        });
+
+        await page.goto('/workspace/overview');
+        await expect(page).toHaveTitle('Call Force AI');
+        await expect(page.getByRole('heading', { name: 'Overview', level: 2 })).toBeVisible();
+        await expect(page.getByText('Active organizations', { exact: true })).toBeVisible();
+        await expect(page.getByText('Revenue this period', { exact: true })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Financial summary' })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Revenue and cost chart' })).toBeVisible();
+
+        const periodPicker = page.getByRole('combobox', { name: 'Dashboard period' });
+        await periodPicker.click();
+        await page.getByRole('option', { name: 'Last 30 days' }).click();
+        await expect.poll(() => summaryPeriods.includes('30d') && seriesPeriods.includes('30d')).toBe(true);
+        await expect(page.locator('.cf-chart__plot')).toBeVisible();
+        const chartTooltip = page.locator('.cf-chart__tooltip');
+        await expect(chartTooltip).toContainText('Revenue');
+        await expect(chartTooltip).toContainText('Cost');
+        await expect(chartTooltip).toContainText('Profit');
+        const latestBucketTooltip = await chartTooltip.innerText();
+        const firstChartPoint = page.locator('.cf-chart__point').first();
+        await firstChartPoint.hover();
+        await expect(chartTooltip).not.toHaveText(latestBucketTooltip);
+        await firstChartPoint.focus();
+        await expect(firstChartPoint).toBeFocused();
+        await page.getByRole('button', { name: 'Refresh dashboard' }).click();
+        await expect.poll(() => summaryPeriods.filter((item) => item === '30d').length).toBeGreaterThan(1);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect.poll(() => page.locator('.cf-kpi-grid').evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)).toBe(1);
+        await expect.poll(() => page.locator('.cf-overview-finance-grid').evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)).toBe(1);
+    });
+
     test('organization details render summary, agents, and wallet without an error', async ({ page }) => {
         await mockWorkspace(page);
         await page.goto('/workspace/organizations');
@@ -173,6 +240,51 @@ test.describe('shared workspace controls', () => {
         await expect(page.getByText('Agents: Test Voice Agent')).toBeVisible();
         await expect(page.getByText('Wallet balance: 250 credits · 0 recent transactions')).toBeVisible();
         await expect(page.getByText('Organization details are unavailable.')).toHaveCount(0);
+    });
+
+    test('agent deletion shows a success toast', async ({ page }) => {
+        await mockWorkspace(page);
+        await page.goto('/workspace/agents');
+        await page.getByRole('button', { name: 'Delete Test Voice Agent' }).click();
+        await page.getByRole('dialog', { name: 'Delete agent' }).getByRole('button', { name: 'Confirm' }).click();
+
+        await expect(page.getByText('Agent deleted.')).toBeVisible();
+    });
+
+    test('reduced motion shortens shared transitions and dialogs still close cleanly', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await mockWorkspace(page);
+        await page.goto('/workspace/agents');
+
+        const button = page.getByRole('button', { name: 'Delete Test Voice Agent' });
+        const transitionMilliseconds = await button.evaluate((element) => {
+            const duration = getComputedStyle(element).transitionDuration.split(',')[0].trim();
+            return duration.endsWith('ms') ? Number.parseFloat(duration) : Number.parseFloat(duration) * 1000;
+        });
+        expect(transitionMilliseconds).toBeLessThan(1);
+
+        await button.click();
+        const dialog = page.getByRole('dialog', { name: 'Delete agent' });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toBeHidden();
+    });
+
+    test('agent deletion failure shows an error toast', async ({ page }) => {
+        await mockWorkspace(page);
+        await page.route(`**/api/v1/admin/agents/${agentId}`, async (route) => {
+            if (route.request().method() === 'DELETE') {
+                await json(route, { message: 'Agent could not be deleted.' }, 500);
+                return;
+            }
+
+            await route.fallback();
+        });
+        await page.goto('/workspace/agents');
+        await page.getByRole('button', { name: 'Delete Test Voice Agent' }).click();
+        await page.getByRole('dialog', { name: 'Delete agent' }).getByRole('button', { name: 'Confirm' }).click();
+
+        await expect(page.getByText('Agent could not be deleted.')).toBeVisible();
     });
 
     test('native-style status select and date range filter update the organization query', async ({ page }) => {

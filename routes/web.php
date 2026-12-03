@@ -18,6 +18,7 @@ Route::prefix('workspace')->name('workspace.')->group(function (): void {
     Route::view('/campaigns/{campaign}', 'app')->name('campaigns.show');
     Route::view('/wallet', 'app')->name('wallet');
     Route::view('/audit-log', 'app')->name('audit-log');
+    Route::view('/profile', 'app')->name('profile');
 });
 
 Route::get('/{path}', function () {

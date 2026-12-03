@@ -4,6 +4,7 @@ import type { ApiResponse, User } from '../types/api';
 export type LoginResult = User | { two_factor_required: true };
 export type TwoFactorStatus = { enabled: boolean; confirmed_at: string | null; setup_skipped: boolean };
 export type TwoFactorSetup = { secret: string; otpauth_uri: string };
+export type TwoFactorConfirmation = { enabled: boolean; recovery_codes: string[] };
 
 export const securityApi = {
     login(email: string, password: string): Promise<ApiResponse<LoginResult>> {
@@ -24,7 +25,10 @@ export const securityApi = {
     skipSetup(): Promise<ApiResponse<{ setup_skipped: boolean }>> {
         return api.post('/admin/two-factor/skip-setup');
     },
-    confirm(code: string): Promise<ApiResponse<{ enabled: boolean; recovery_codes: string[] }>> {
+    confirm(code: string): Promise<ApiResponse<TwoFactorConfirmation>> {
         return api.post('/admin/two-factor/confirm', { code });
+    },
+    disable(input: { password: string; code: string }): Promise<ApiResponse<{ message: string }>> {
+        return api.post('/admin/two-factor/disable', input);
     },
 };

@@ -46,7 +46,7 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return response()->json(['message' => 'Signed out.']);
+        return response()->json(['data' => null, 'message' => 'Signed out.']);
     }
 
     public function me(Request $request): UserResource

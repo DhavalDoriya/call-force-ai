@@ -38,6 +38,7 @@ class CampaignController extends Controller
             'sort_dir' => ['sometimes', 'in:asc,desc'],
         ]);
         $query = Campaign::query()->with('agent:id,name', 'organization:id,name');
+        $this->withContactSummary($query);
 
         foreach (['status', 'agent_id', 'organization_id'] as $filter) {
             if (isset($filters[$filter])) {
@@ -68,7 +69,8 @@ class CampaignController extends Controller
             'sort_by' => ['sometimes', 'in:name,status,contact_count,created_at'],
             'sort_dir' => ['sometimes', 'in:asc,desc'],
         ]);
-        $query = Campaign::query()->whereIn('organization_id', $organizationIds);
+        $query = Campaign::query()->with('agent:id,name')->whereIn('organization_id', $organizationIds);
+        $this->withContactSummary($query);
 
         foreach (['status', 'agent_id'] as $filter) {
             if (isset($filters[$filter])) {
@@ -380,6 +382,16 @@ class CampaignController extends Controller
 
             fclose($output);
         }, 'campaign-'.$campaign->id.'-report.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function withContactSummary(Builder $query): void
+    {
+        $query->withCount([
+            'contacts as completed_contacts_count' => fn (Builder $contacts): Builder => $contacts->whereIn('status', ['ended', 'declined', 'unanswered', 'failed', 'cancelled']),
+            'contacts as remaining_contacts_count' => fn (Builder $contacts): Builder => $contacts->whereIn('status', ['pending', 'dialing', 'in_progress']),
+            'contacts as active_contacts_count' => fn (Builder $contacts): Builder => $contacts->whereIn('status', ['dialing', 'in_progress']),
+            'contacts as failed_contacts_count' => fn (Builder $contacts): Builder => $contacts->where('status', 'failed'),
+        ]);
     }
 
     private function ensureCanView(Request $request, Campaign $campaign): void

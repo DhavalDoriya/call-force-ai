@@ -13,6 +13,64 @@ export class ApiError extends Error {
     }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function errorPayload(value: unknown): ApiErrorResponse {
+    if (!isRecord(value)) {
+        return {};
+    }
+
+    const errors = isRecord(value.errors)
+        ? Object.fromEntries(Object.entries(value.errors).filter((entry): entry is [string, string[]] =>
+            Array.isArray(entry[1]) && entry[1].every((message) => typeof message === 'string'),
+        ))
+        : undefined;
+
+    return {
+        message: typeof value.message === 'string' ? value.message : undefined,
+        errors,
+    };
+}
+
+function responsePayload<T>(value: unknown): ApiResponse<T> {
+    if (!isRecord(value) || !Object.hasOwn(value, 'data')) {
+        throw new ApiError('The server returned an unexpected response.', 502);
+    }
+
+    return {
+        data: value.data as T,
+        ...(isRecord(value.meta) ? { meta: value.meta as ApiResponse<T>['meta'] } : {}),
+        ...(isRecord(value.links) ? { links: value.links as ApiResponse<T>['links'] } : {}),
+    };
+}
+
+function isInteger(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value);
+}
+
+function paginatedResponse<T>(value: ApiResponse<T[]>): PaginatedResponse<T> {
+    const meta = value.meta;
+    if (!Array.isArray(value.data) || !meta
+        || !isInteger(meta.current_page)
+        || !isInteger(meta.last_page)
+        || !isInteger(meta.per_page)
+        || !isInteger(meta.total)) {
+        throw new ApiError('The server returned an unexpected paginated response.', 502);
+    }
+
+    return {
+        ...value,
+        meta: {
+            current_page: meta.current_page,
+            last_page: meta.last_page,
+            per_page: meta.per_page,
+            total: meta.total,
+        },
+    };
+}
+
 function csrfToken(): string | undefined {
     const cookie = document.cookie
         .split('; ')
@@ -40,17 +98,18 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
         credentials: 'same-origin',
     });
 
-    const payload = (await response.json().catch(() => ({}))) as ApiResponse<T> & ApiErrorResponse;
+    const payload: unknown = await response.json().catch(() => null);
 
     if (!response.ok) {
+        const error = errorPayload(payload);
         throw new ApiError(
-            payload.message ?? 'The request could not be completed.',
+            error.message ?? 'The request could not be completed.',
             response.status,
-            payload.errors ?? {},
+            error.errors ?? {},
         );
     }
 
-    return payload;
+    return responsePayload<T>(payload);
 }
 
 export const api = {
@@ -58,7 +117,7 @@ export const api = {
         return request<T>(path);
     },
     getPage<T>(path: string): Promise<PaginatedResponse<T>> {
-        return request<T[]>(path) as Promise<PaginatedResponse<T>>;
+        return request<T[]>(path).then(paginatedResponse);
     },
     post<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
         return request<T>(path, {
@@ -85,7 +144,7 @@ export const api = {
         });
 
         if (!response.ok) {
-            const payload = (await response.json().catch(() => ({}))) as ApiErrorResponse;
+            const payload = errorPayload(await response.json().catch(() => null));
             throw new ApiError(payload.message ?? 'The download could not be completed.', response.status, payload.errors ?? {});
         }
 

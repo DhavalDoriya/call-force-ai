@@ -1,9 +1,8 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import QRCode from 'react-qr-code';
 import { ApiError, prepareCsrfSession } from './lib/api';
 import { authApi } from './lib/auth';
-import { securityApi, type TwoFactorSetup } from './lib/security';
+import { securityApi } from './lib/security';
 import { Workspace } from './workspace';
 import type { User } from './types/api';
 
@@ -19,9 +18,6 @@ function App() {
     const [password, setPassword] = useState('');
     const [challenge, setChallenge] = useState(false);
     const [recoveryMode, setRecoveryMode] = useState(false);
-    const [twoFactorSetup, setTwoFactorSetup] = useState<TwoFactorSetup | null>(null);
-    const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-    const [setupConfirmed, setSetupConfirmed] = useState(false);
     const [inviteToken] = useState(() => new URLSearchParams(window.location.search).get('token') ?? new URLSearchParams(window.location.search).get('invite'));
 
     useEffect(() => {
@@ -31,14 +27,6 @@ function App() {
                 const currentUser = await authApi.currentUser();
                 if (!active) return;
                 setUser(currentUser);
-                if (currentUser.account_type === 'staff' && currentUser.role === 'super_admin') {
-                    const status = await securityApi.status();
-                    if (!active) return;
-                    if (!status.data.enabled && !status.data.setup_skipped) {
-                        const setup = await securityApi.setup();
-                        if (active) setTwoFactorSetup(setup.data);
-                    }
-                }
             } catch (reason) {
                 if (active && (!(reason instanceof ApiError) || reason.status !== 401)) setError(message(reason));
             } finally {
@@ -73,36 +61,13 @@ function App() {
         finally { setBusy(false); }
     }
 
-    async function acceptUser(currentUser: User): Promise<void> {
+    function acceptUser(currentUser: User): void {
         setUser(currentUser);
-        if (currentUser.account_type === 'staff' && currentUser.role === 'super_admin') {
-            const status = await securityApi.status();
-            if (!status.data.enabled && !status.data.setup_skipped) setTwoFactorSetup((await securityApi.setup()).data);
-        }
-    }
-
-    async function confirmTwoFactor(code: string): Promise<void> {
-        setBusy(true); setError('');
-        try {
-            const response = await securityApi.confirm(code);
-            setRecoveryCodes(response.data.recovery_codes);
-            setSetupConfirmed(true);
-        } catch (reason) { setError(message(reason)); }
-        finally { setBusy(false); }
-    }
-
-    async function skipTwoFactorSetup(): Promise<void> {
-        setBusy(true); setError('');
-        try {
-            await securityApi.skipSetup();
-            setTwoFactorSetup(null);
-        } catch (reason) { setError(message(reason)); }
-        finally { setBusy(false); }
     }
 
     async function signOut(): Promise<void> {
         setBusy(true);
-        try { await authApi.logout(); setUser(null); setPassword(''); setTwoFactorSetup(null); setRecoveryCodes([]); setSetupConfirmed(false); }
+        try { await authApi.logout(); window.location.replace('/'); }
         catch (reason) { setError(message(reason)); }
         finally { setBusy(false); }
     }
@@ -110,8 +75,6 @@ function App() {
     if (checking) return <main className="grid min-h-screen place-items-center bg-slate-50 text-sm text-slate-500" role="status">Checking your session…</main>;
     if (inviteToken && !user) return <InvitationPage token={inviteToken} onAccepted={(currentUser) => void acceptUser(currentUser)} />;
     if (challenge) return <CodeForm busy={busy} error={error} recoveryMode={recoveryMode} setRecoveryMode={setRecoveryMode} submit={verifyCode}/>;
-    if (user && twoFactorSetup && !setupConfirmed) return <TwoFactorEnrollment busy={busy} error={error} setup={twoFactorSetup} skip={() => void skipTwoFactorSetup()} submit={confirmTwoFactor}/>;
-    if (user && setupConfirmed) return <RecoveryCodes codes={recoveryCodes} continueToWorkspace={() => { setTwoFactorSetup(null); setSetupConfirmed(false); setRecoveryCodes([]); }} />;
     if (user) return <Workspace user={user} onSignOut={() => void signOut()}/>;
     return <LoginForm busy={busy} email={email} error={error} onEmail={setEmail} onPassword={setPassword} onSubmit={submitLogin} password={password}/>;
 }
@@ -146,15 +109,6 @@ function LoginForm({ email, password, busy, error, onEmail, onPassword, onSubmit
 function CodeForm({ busy, error, recoveryMode, setRecoveryMode, submit }: { busy: boolean; error: string; recoveryMode: boolean; setRecoveryMode: (value: boolean) => void; submit: (value: string) => void }) {
     const [value, setValue] = useState('');
     return <main className="cf-auth-page"><section className="cf-auth-card"><Brand/><h1>Two-factor verification</h1><p>{recoveryMode ? 'Enter one of your unused recovery codes.' : 'Enter the six-digit code from your authenticator app.'}</p><form onSubmit={(event) => { event.preventDefault(); submit(value); }}><label>{recoveryMode ? 'Recovery code' : 'Authenticator code'}<input autoComplete="one-time-code" className={inputClass} onChange={(event) => setValue(event.target.value)} required value={value}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Verify and sign in'}</button></form><button className="cf-auth-link" onClick={() => { setRecoveryMode(!recoveryMode); setValue(''); }} type="button">{recoveryMode ? 'Use authenticator code' : 'Use a recovery code'}</button></section></main>;
-}
-
-function TwoFactorEnrollment({ setup, busy, error, skip, submit }: { setup: TwoFactorSetup; busy: boolean; error: string; skip: () => void; submit: (code: string) => void }) {
-    const [code, setCode] = useState('');
-    return <main className="cf-auth-page"><section className="cf-auth-card cf-auth-card--enrollment"><Brand/><div className="cf-auth-intro"><p className="cf-auth-eyebrow">Account security</p><h1>Secure your Super Admin account</h1><p>Scan this code with an authenticator app, then enter its six-digit code to finish setup.</p></div><div aria-label="Authenticator setup QR code" className="cf-auth-qr"><QRCode title="Authenticator setup QR code" value={setup.otpauth_uri}/></div><div className="cf-auth-secret"><p>Can’t scan? Enter the setup key manually</p><code>{setup.secret}</code></div><form onSubmit={(event) => { event.preventDefault(); submit(code); }}><label>Verification code<input autoComplete="one-time-code" className={inputClass} inputMode="numeric" maxLength={6} onChange={(event) => setCode(event.target.value)} required value={code}/></label><ErrorMessage error={error}/><button className={buttonClass} disabled={busy}>{busy ? 'Verifying…' : 'Enable two-factor authentication'}</button></form><p className="cf-auth-note">You can skip this for the current session. We’ll ask again the next time you sign in.</p><button className="cf-button cf-button--secondary cf-auth-submit" disabled={busy} onClick={skip} type="button">Skip for now</button></section></main>;
-}
-
-function RecoveryCodes({ codes, continueToWorkspace }: { codes: string[]; continueToWorkspace: () => void }) {
-    return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-10"><section className="w-full max-w-xl rounded-2xl border bg-white p-8 shadow-sm"><Brand/><h1 className="mt-3 text-2xl font-semibold">Save your recovery codes</h1><p className="mt-2 text-sm text-slate-600">Each code can be used once if you lose access to your authenticator. This list is shown only now.</p><ul className="my-5 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-4 font-mono text-sm">{codes.map((code) => <li key={code}>{code}</li>)}</ul><button className={buttonClass} onClick={continueToWorkspace} type="button">I saved these codes</button></section></main>;
 }
 
 function InvitationPage({ token, onAccepted }: { token: string; onAccepted: (user: User) => void }) {

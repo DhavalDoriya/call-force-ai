@@ -44,8 +44,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         });
     });
 
-    // Staff console routes require an active staff account, an allowed role, and completed 2FA.
-    Route::middleware(['auth:sanctum', 'staff.role:super_admin,finance,support', 'staff.two-factor'])
+    // Staff console routes require an active staff account and an allowed role. Super Admin TOTP is optional and verified during login when enabled.
+    Route::middleware(['auth:sanctum', 'staff.role:super_admin,finance,support'])
         ->prefix('admin')->name('admin.')
         ->group(function (): void {
             // Shared read access is further narrowed below for role-specific data.
@@ -146,7 +146,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->middleware('throttle:10,1')->name('campaigns.report');
     });
 
-    // Kept outside the 2FA-protected admin group so Super Admins can enroll, confirm, or disable 2FA.
+    // TOTP management is available to Super Admins from their profile, whether or not it is enabled.
     Route::middleware(['auth:sanctum', 'staff.role:super_admin'])
         ->prefix('admin/two-factor')->name('admin.two-factor.')
         ->group(function (): void {

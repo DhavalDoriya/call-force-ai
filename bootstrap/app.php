@@ -2,7 +2,6 @@
 
 use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureStaffRole;
-use App\Http\Middleware\EnsureSuperAdminTwoFactor;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,7 +18,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->alias([
             'staff.role' => EnsureStaffRole::class,
-            'staff.two-factor' => EnsureSuperAdminTwoFactor::class,
             'account.active' => EnsureActiveAccount::class,
         ]);
     })

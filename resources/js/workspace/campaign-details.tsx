@@ -1,7 +1,7 @@
 import * as React from 'react';
+import { useNativeDialogMotion } from '../shared/useNativeDialogMotion';
 import * as Common from './components';
-import type { Campaign } from '../lib/console';
-import type { CampaignActivityEvent, CampaignContact, CampaignDetail, CampaignProgress } from '../lib/workspace';
+import type { Campaign, CampaignActivityEvent, CampaignContact, CampaignDetail, CampaignProgress } from '../types/business';
 import type { IconName } from './types';
 
 type CampaignDetailsPageProps = {
@@ -19,7 +19,7 @@ type CampaignDetailsPageProps = {
     busy: boolean;
     onBack: () => void;
     onRetryDetails: () => void;
-    onExport: () => void;
+    onExport: () => void | Promise<void>;
     onSearch: (search: string) => void;
     onStatusChange: (status: string) => void;
     onPageChange: (page: number) => void;
@@ -92,7 +92,7 @@ export function CampaignDetailsPage({
                 />
             </div>
         </header>
-        {detailsError && <div className="cf-campaign-inline-error" role="alert"><span>{detailsError}</span><button className="cf-button cf-button--secondary" onClick={onRetryDetails} type="button">Retry</button></div>}
+        {detailsError && <div className="cf-campaign-inline-error" role="alert"><span>{detailsError}</span><button className="cf-button cf-button--secondary" onClick={onRetryDetails} type="button"><Common.Icon name="refresh" size={16}/>Retry</button></div>}
         <div className="cf-campaign-layout">
             <section aria-label="Campaign contacts" className="cf-campaign-contacts-panel">
                 {progress
@@ -114,7 +114,7 @@ export function CampaignDetailsPage({
                         <input aria-label="Search campaign contacts" autoComplete="off" onChange={(event) => onSearch(event.target.value)} placeholder="Search contact name or phone…" type="search" value={contactSearch}/>
                     </label>
                 </div>
-                {contactsError && <div className="cf-campaign-inline-error" role="alert"><span>{contactsError}</span><button className="cf-button cf-button--secondary" onClick={onRetryContacts} type="button">Retry</button></div>}
+                {contactsError && <div className="cf-campaign-inline-error" role="alert"><span>{contactsError}</span><button className="cf-button cf-button--secondary" onClick={onRetryContacts} type="button"><Common.Icon name="refresh" size={16}/>Retry</button></div>}
                 <div className="cf-campaign-contact-table">
                     <Common.DataTable
                         busy={contactsLoading}
@@ -190,7 +190,7 @@ function ContactOutcomeTabs({ onChange, progress, value }: { onChange: (value: s
 
 function AICallerPanel({ campaign, progress }: { campaign: CampaignDetail; progress: CampaignProgress | null }) {
     const [activityOpen, setActivityOpen] = React.useState(false);
-    const activeContacts = progress?.active_contacts ?? [];
+    const activeContacts = (progress?.active_contacts ?? []).slice(0, 1);
     const activity = progress?.recent_activity ?? [];
     const queueActive = ['queued', 'running'].includes(campaign.status);
     let emptyState = 'The simulation is ready when you start this campaign.';
@@ -208,7 +208,7 @@ function AICallerPanel({ campaign, progress }: { campaign: CampaignDetail; progr
     }
 
     return <section aria-label="AI caller" className="cf-campaign-caller-panel">
-        <div className="cf-campaign-panel-heading"><div><span className="cf-campaign-panel-kicker"><Common.Icon name="queue" size={14}/>Simulation mode</span><h3>AI caller</h3><p>No real calls are placed.</p></div><div className="cf-campaign-panel-heading__tools"><button aria-haspopup="dialog" className="cf-campaign-activity-trigger" onClick={() => setActivityOpen(true)} type="button"><Common.Icon name="clock" size={14}/><span>Recent activity</span><span className="cf-campaign-activity-trigger__count">{activity.length}</span></button><span className={`cf-campaign-live-state ${activeContacts.length ? 'is-live' : ''}`}><i aria-hidden="true"/>{activeContacts.length ? `${activeContacts.length} active` : 'Standby'}</span></div></div>
+        <div className="cf-campaign-panel-heading"><div><span className="cf-campaign-panel-kicker"><Common.Icon name="queue" size={14}/>Simulation mode</span><h3>AI caller</h3><p>No real calls are placed.</p></div><div className="cf-campaign-panel-heading__tools"><button aria-haspopup="dialog" className="cf-campaign-activity-trigger" onClick={() => setActivityOpen(true)} type="button"><Common.Icon name="clock" size={14}/><span>Recent activity</span><span className="cf-campaign-activity-trigger__count">{activity.length}</span></button><span className={`cf-campaign-live-state ${activeContacts.length ? 'is-live' : ''}`}><i aria-hidden="true"/>{activeContacts.length ? '1 active' : 'Standby'}</span></div></div>
         <div className="cf-campaign-caller-stage">
             {activeContacts.length > 0
                 ? activeContacts.map((contact) => <ActiveCallCard contact={contact} key={contact.id}/>)
@@ -219,16 +219,9 @@ function AICallerPanel({ campaign, progress }: { campaign: CampaignDetail; progr
 }
 
 function ActivityDrawer({ events, onClose, open }: { events: CampaignActivityEvent[]; onClose: () => void; open: boolean }) {
-    const dialogRef = React.useRef<HTMLDialogElement>(null);
+    const { dialogRef, closing, onAnimationEnd } = useNativeDialogMotion(open);
 
-    React.useEffect(() => {
-        const dialog = dialogRef.current;
-        if (!dialog) return;
-        if (open && !dialog.open) dialog.showModal();
-        if (!open && dialog.open) dialog.close();
-    }, [open]);
-
-    return <dialog aria-labelledby="campaign-activity-heading" className="cf-campaign-activity-drawer" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }} ref={dialogRef}>
+    return <dialog aria-labelledby="campaign-activity-heading" className={`cf-campaign-activity-drawer ${closing ? 'is-closing' : ''}`} onAnimationEnd={onAnimationEnd} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }} ref={dialogRef}>
         <div className="cf-campaign-activity-drawer__header"><div><h3 id="campaign-activity-heading">Recent activity</h3><p>Updates from saved campaign and call records.</p></div><button aria-label="Close recent activity" className="cf-campaign-activity-drawer__close" onClick={onClose} type="button"><Common.Icon name="close" size={18}/></button></div>
         <div className="cf-campaign-activity-drawer__summary"><Common.Icon name="clock" size={16}/><span>{events.length} {events.length === 1 ? 'update' : 'updates'}</span></div>
         {events.length
